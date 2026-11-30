@@ -3,7 +3,6 @@ package gas
 import (
 	"context"
 	"fmt"
-	"math/big"
 	"slices"
 	"sync"
 	"time"
@@ -16,19 +15,8 @@ import (
 	"github.com/smartcontractkit/chainlink-framework/chains/fees"
 
 	"github.com/smartcontractkit/chainlink-evm/pkg/assets"
-	evmconfig "github.com/smartcontractkit/chainlink-evm/pkg/config"
-	"github.com/smartcontractkit/chainlink-evm/pkg/config/chaintype"
 	"github.com/smartcontractkit/chainlink-evm/pkg/gas/rollups"
 )
-
-type ArbConfig interface {
-	LimitMax() uint64
-	BumpPercent() uint16
-	BumpMin() *assets.Wei
-	EIP1559DynamicFees() bool
-	FeeHistory() evmconfig.FeeHistory
-	BlockHistory() evmconfig.BlockHistory
-}
 
 // arbitrumEstimator wraps a price estimator and uses getPricesInArbGas() to add the L1 calldata cost to the gas limit.
 // Prices are delegated to the wrapped estimator:
@@ -39,7 +27,7 @@ type ArbConfig interface {
 // return a gas limit, so evmFeeEstimator applies gasLimitWithL1Cost directly.
 type arbitrumEstimator struct {
 	services.StateMachine
-	cfg ArbConfig
+	limitMax uint64
 
 	EvmEstimator // *SuggestedPriceEstimator or *FeeHistoryEstimator
 
@@ -60,30 +48,20 @@ type arbitrumEstimator struct {
 
 const arbitrumPollPeriod = 2 * time.Second
 
-// NewArbitrumEstimator returns an estimator that adds the L1 calldata cost to the gas limit. Pricing is delegated to
-// FeeHistoryEstimator if EIP1559DynamicFees is enabled, or to SuggestedPriceEstimator otherwise. Both are created with
-// the Arbitrum chain type, as the Arbitrum estimator implies Arbitrum's pricing semantics.
-func NewArbitrumEstimator(lggr logger.Logger, cfg ArbConfig, ethClient FeeEstimatorClient, chainID *big.Int, l1Oracle rollups.ArbL1GasOracle) EvmEstimator {
+// ArbitrumMaxTxGasLimit is the maximum gas limit a single transaction can have on Arbitrum, currently 32M.
+// The value is set by ArbOS and can change through governance, and Orbit chains may configure a different one.
+// It can be passed as limitMax to NewArbitrumEstimator by callers that don't set their own, as an upper ceiling for
+// the estimated gas limit, including the L1 calldata cost.
+const ArbitrumMaxTxGasLimit uint64 = 32_000_000
+
+// NewArbitrumEstimator returns an estimator that delegates pricing to priceEstimator and adds the L1 calldata cost to the
+// gas limit, rejecting limits above limitMax. priceEstimator must be created with the Arbitrum chain type and the same
+// l1Oracle, since L1Oracle() is served by it. It is started and closed by the returned estimator.
+func NewArbitrumEstimator(lggr logger.Logger, priceEstimator EvmEstimator, limitMax uint64, l1Oracle rollups.ArbL1GasOracle) EvmEstimator {
 	lggr = logger.Named(lggr, "ArbitrumEstimator")
 
-	var priceEstimator EvmEstimator
-	if cfg.EIP1559DynamicFees() {
-		fhCfg := FeeHistoryEstimatorConfig{
-			BumpPercent:            cfg.BumpPercent(),
-			CacheTimeout:           cfg.FeeHistory().CacheTimeout(),
-			EIP1559:                cfg.EIP1559DynamicFees(),
-			BlockHistorySize:       uint64(cfg.BlockHistory().BlockHistorySize()),
-			RewardPercentile:       float64(cfg.BlockHistory().TransactionPercentile()),
-			ConnectivityPercentile: float64(cfg.BlockHistory().CheckInclusionPercentile()),
-			ChainType:              chaintype.ChainArbitrum,
-		}
-		priceEstimator = NewFeeHistoryEstimator(lggr, ethClient, fhCfg, chainID, l1Oracle)
-	} else {
-		priceEstimator = NewSuggestedPriceEstimator(lggr, ethClient, cfg, chaintype.ChainArbitrum, l1Oracle)
-	}
-
 	return &arbitrumEstimator{
-		cfg:            cfg,
+		limitMax:       limitMax,
 		EvmEstimator:   priceEstimator,
 		pollPeriod:     arbitrumPollPeriod,
 		logger:         lggr,
@@ -177,8 +155,8 @@ func (a *arbitrumEstimator) gasLimitWithL1Cost(ctx context.Context, calldata []b
 	if err != nil {
 		return 0, err
 	}
-	if limitMax := a.cfg.LimitMax(); chainSpecificGasLimit > limitMax {
-		return 0, fmt.Errorf("estimated gas limit: %d is greater than the maximum gas limit configured: %d", chainSpecificGasLimit, limitMax)
+	if chainSpecificGasLimit > a.limitMax {
+		return 0, fmt.Errorf("estimated gas limit: %d is greater than the maximum gas limit configured: %d", chainSpecificGasLimit, a.limitMax)
 	}
 	return chainSpecificGasLimit, nil
 }
