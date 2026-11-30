@@ -48,6 +48,7 @@ type (
 		sleeperTask    *utils.SleeperTask
 		tokenCaller    *erc20.ERC20Caller
 		tokenDecimals  uint8
+		nonces         *nonceRecorder
 	}
 
 	NullBalanceMonitor struct{}
@@ -63,12 +64,18 @@ func NewBalanceMonitor(ethClient evmclient.Client, ethKeyStore keys.AddressListe
 		return nil, fmt.Errorf("failed to create balance metrics: %w", err)
 	}
 
+	nonces, err := newNonceRecorder(ethClient.ConfiguredChainID().String())
+	if err != nil {
+		return nil, err
+	}
+
 	bm := &balanceMonitor{
 		ethClient:      ethClient,
 		chainIDStr:     ethClient.ConfiguredChainID().String(),
 		balanceMetrics: balanceMetrics,
 		ethKeyStore:    ethKeyStore,
 		ethBalances:    make(map[common.Address]*assets.Eth),
+		nonces:         nonces,
 	}
 	if tokenAddress != nil {
 		bm.tokenCaller, err = erc20.NewERC20Caller(*tokenAddress, ethClient)
@@ -184,6 +191,7 @@ func (w *worker) Work(ctx context.Context) {
 		go func(k common.Address) {
 			defer wg.Done()
 			w.checkAccountBalance(ctx, k)
+			w.checkAccountNonce(ctx, k)
 		}(address)
 	}
 	wg.Wait()
