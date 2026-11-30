@@ -75,7 +75,7 @@ func (r *nonceRecorder) record(ctx context.Context, address common.Address, nonc
 }
 
 func (w *worker) checkAccountNonce(ctx context.Context, address common.Address) {
-	if !w.bm.nonces.due(address) {
+	if w.bm.nonces == nil || !w.bm.nonces.due(address) {
 		return
 	}
 	// nil block number = latest mined nonce. PendingNonceAt would count transactions still in

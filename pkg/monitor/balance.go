@@ -56,9 +56,18 @@ type (
 
 var _ BalanceMonitor = (*balanceMonitor)(nil)
 
+// Option configures a balanceMonitor.
+type Option func(*balanceMonitor)
+
+// WithoutNonceMetric disables the account nonce gauge, for chains without account nonces
+// (e.g. Tron, whose RPC client rejects NonceAt). Balance monitoring is unaffected.
+func WithoutNonceMetric() Option {
+	return func(bm *balanceMonitor) { bm.nonces = nil }
+}
+
 // NewBalanceMonitor returns a new balanceMonitor. If tokenAddress is non-nil, the monitor checks
 // the balance of that ERC-20 token instead of the chain's native balance.
-func NewBalanceMonitor(ethClient evmclient.Client, ethKeyStore keys.AddressLister, lggr logger.Logger, tokenAddress *common.Address) (*balanceMonitor, error) {
+func NewBalanceMonitor(ethClient evmclient.Client, ethKeyStore keys.AddressLister, lggr logger.Logger, tokenAddress *common.Address, opts ...Option) (*balanceMonitor, error) {
 	balanceMetrics, err := metrics.NewGenericBalanceMetrics(metrics.EVM, ethClient.ConfiguredChainID().String())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create balance metrics: %w", err)
@@ -76,6 +85,9 @@ func NewBalanceMonitor(ethClient evmclient.Client, ethKeyStore keys.AddressListe
 		ethKeyStore:    ethKeyStore,
 		ethBalances:    make(map[common.Address]*assets.Eth),
 		nonces:         nonces,
+	}
+	for _, opt := range opts {
+		opt(bm)
 	}
 	if tokenAddress != nil {
 		bm.tokenCaller, err = erc20.NewERC20Caller(*tokenAddress, ethClient)

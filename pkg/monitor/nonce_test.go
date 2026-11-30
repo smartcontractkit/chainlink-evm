@@ -46,5 +46,19 @@ func TestBalanceMonitor_RecordsLatestMinedNonce(t *testing.T) {
 	w.Work(t.Context())
 
 	got := testutil.ToFloat64(promAccountNonce.WithLabelValues(addr.Hex(), bm.chainIDStr))
-	require.Equal(t, float64(42), got)
+	require.InDelta(t, 42, got, 0)
+}
+
+func TestBalanceMonitor_WithoutNonceMetric(t *testing.T) {
+	addr := testutils.NewAddress()
+	ethClient := clienttest.NewClientWithDefaultChainID(t)
+	// No NonceAt expectation: the strict mock fails the test if it is called.
+	ethClient.On("BalanceAt", mock.Anything, addr, (*big.Int)(nil)).Once().Return(big.NewInt(7), nil)
+
+	bm, err := NewBalanceMonitor(ethClient, keystest.Addresses{addr}, logger.Test(t), nil, WithoutNonceMetric())
+	require.NoError(t, err)
+
+	(&worker{bm: bm}).Work(t.Context())
+
+	require.Equal(t, big.NewInt(7), bm.GetEthBalance(addr).ToInt(), "balance is still monitored")
 }
