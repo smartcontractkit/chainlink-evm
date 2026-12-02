@@ -43,6 +43,11 @@ func TestSanitizeURLs(t *testing.T) {
 			want: `Post "[REDACTED URL]": context deadline exceeded`,
 		},
 		{
+			name: "url with apostrophe",
+			in:   `parse "https://rpc.example/tenant'blue/SECRET/%zz": invalid URL escape`,
+			want: `parse "[REDACTED URL]": invalid URL escape`,
+		},
+		{
 			name: "multiple urls",
 			in:   `primary http://secret.com/doNotLeak/ fallback wss://secret.com/doNotLeak/ failed`,
 			want: `primary [REDACTED URL] fallback [REDACTED URL] failed`,
@@ -120,4 +125,27 @@ TotallyUnknown = 'x'
 	require.NotContains(t, err.Error(), secret)
 	require.NotContains(t, err.Error(), "secret.example")
 	require.NotContains(t, err.Error(), "api_key="+secret)
+}
+
+func TestDecodePluginConfig_ScrubsURLsWithApostrophe(t *testing.T) {
+	t.Parallel()
+
+	// A TOML basic string lets the URL contain an apostrophe.
+	configTOML := `
+[EVM]
+ChainID = '1'
+
+[[EVM.Nodes]]
+Name = 'broken'
+HTTPURL = "https://rpc.example/tenant'blue/SECRET/%zz"
+`
+	var cfg struct {
+		EVM evmcfg.EVMConfig
+	}
+	err := decodePluginConfig(configTOML, &cfg)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "[REDACTED URL]")
+	require.NotContains(t, err.Error(), "SECRET")
+	require.NotContains(t, err.Error(), "blue")
+	require.NotContains(t, err.Error(), "rpc.example")
 }

@@ -223,12 +223,13 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 			}).
 			Return(nil)
 
-		metrics.emitAtlasError(t.Context(), "send_request", u, fmt.Errorf("Post %q: boom", u.String()), tx)
+		metrics.emitAtlasError(t.Context(), "send_request", u, fmt.Errorf("Post %q: parse %q: boom", u.String(), "https://rpc.example/tenant'blue/"+secret+"/%zz"), tx)
 
 		var emittedMsg pb.FastLaneAtlasError
 		require.NoError(t, proto.Unmarshal(capturedBody, &emittedMsg))
 		assert.Equal(t, "https://atlas.example.com", emittedMsg.AtlasUrl)
 		assert.NotContains(t, emittedMsg.ErrorMessage, secret)
+		assert.NotContains(t, emittedMsg.ErrorMessage, "blue")
 		assert.Contains(t, emittedMsg.ErrorMessage, "[REDACTED URL]")
 
 		beholderLogs := logs.FilterMessageSnippet("Beholder").All()

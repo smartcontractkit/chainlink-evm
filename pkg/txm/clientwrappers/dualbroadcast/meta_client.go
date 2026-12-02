@@ -387,7 +387,7 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.customURL.String(), bytes.NewBuffer(body))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create POST request: %w", redactURLError(err))
+		return nil, fmt.Errorf("failed to create POST request: %w", sanitizeURLError(err))
 	}
 	req.Header.Add("Content-Type", "application/json")
 
@@ -410,7 +410,7 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 			a.metrics.RecordStatusCode(ctx, 0, feedAddress)
 		}
 
-		return nil, fmt.Errorf("failed to send POST request with latency %s: %w", latency, redactURLError(err))
+		return nil, fmt.Errorf("failed to send POST request with latency %s: %w", latency, sanitizeURLError(err))
 	}
 
 	defer resp.Body.Close()
@@ -461,20 +461,33 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 	return VerifyResponse(response.Result.MetacalldataResponse, dualBroadcastParams, tx.Data, tx.FromAddress, fwdrDestAddress)
 }
 
-// redactURLError reduces the URL of a *url.Error in err's chain to scheme://host,
-// since the path and query of an Atlas URL may carry API keys. The error is
-// modified in place so errors.Is/As matching on the chain keeps working.
-func redactURLError(err error) error {
+// sanitizedError renders a scrubbed message while keeping the original error
+// in the chain, so errors.Is/As matching keeps working.
+type sanitizedError struct {
+	err error
+	msg string
+}
+
+func (e sanitizedError) Error() string { return e.msg }
+func (e sanitizedError) Unwrap() error { return e.err }
+
+// sanitizeURLError removes URLs from the complete rendered error. This covers
+// nested errors that quote a URL themselves, such as a malformed redirect
+// Location parse error, in addition to the outer *url.Error. The outer
+// *url.Error URL is also reduced to scheme://host for errors.As consumers.
+func sanitizeURLError(err error) error {
+	if err == nil {
+		return nil
+	}
 	var ue *url.Error
 	if errors.As(err, &ue) {
-		u, perr := url.Parse(ue.URL)
-		if perr != nil {
+		if u, perr := url.Parse(ue.URL); perr != nil {
 			ue.URL = "[REDACTED URL]"
 		} else {
 			ue.URL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 		}
 	}
-	return err
+	return sanitizedError{err: err, msg: scrubURLs(err.Error())}
 }
 
 func VerifyResponse(metacalldata MetacalldataResponse, dualBroadcastParams string, txData []byte, fromAddress common.Address, fwdrDestAddress common.Address) (*MetacalldataResponse, error) {

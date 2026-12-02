@@ -209,4 +209,27 @@ func TestMetaClient_SendRequest_RedactsURL(t *testing.T) {
 		require.NotContains(t, err.Error(), "user:pass")
 		require.NotContains(t, err.Error(), "api_key")
 	})
+
+	t.Run("malformed redirect location", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "https://atlas.example/tenant'blue/"+secret+"/%zz")
+			w.WriteHeader(http.StatusFound)
+		}))
+		defer server.Close()
+
+		customURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
+		client, err := dualbroadcast.NewMetaClient(logger.Test(t), nil, fakeMetaKeystore{}, customURL, big.NewInt(1337), nil, nil, txm.NewNoopTxmMetrics())
+		require.NoError(t, err)
+
+		tx, attempt := newSendRequestFixtures()
+		_, err = client.SendRequest(t.Context(), tx, attempt, "", common.Address{}, common.Address{})
+		require.Error(t, err)
+
+		var ue *url.Error
+		require.ErrorAs(t, err, &ue, "error chain must stay inspectable")
+		require.NotContains(t, err.Error(), secret)
+		require.NotContains(t, err.Error(), "blue")
+		require.NotContains(t, err.Error(), "atlas.example")
+	})
 }

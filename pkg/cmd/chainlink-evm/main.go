@@ -35,9 +35,10 @@ const (
 	nodeURLKeyHTTPExtraWrite = "HTTPURLExtraWrite"
 )
 
-// Same pattern as sanitizeRPCError: full HTTP(S)/WS(S) URLs, including paths,
+// Full HTTP(S)/WS(S) URLs, including paths,
 // query params, credentials, and API keys.
-var sensitiveURLRegexp = regexp.MustCompile(`(?i)(?:https?|wss?)://[^\s"']+`)
+// Apostrophes are valid URL characters, so only whitespace and double quotes end a match.
+var sensitiveURLRegexp = regexp.MustCompile(`(?i)(?:https?|wss?)://[^\s"]+`)
 
 func main() {
 	s := loop.MustNewStartedServer("PluginEVM")

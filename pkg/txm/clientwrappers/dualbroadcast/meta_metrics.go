@@ -123,7 +123,7 @@ func (m *MetaMetrics) RecordSendOperationError(ctx context.Context, feedAddress 
 
 // atlasURLRegexp matches full HTTP(S)/WS(S) URLs so paths, query params,
 // credentials and API keys can be scrubbed from error text.
-var atlasURLRegexp = regexp.MustCompile(`(?i)(?:https?|wss?)://[^\s"']+`)
+var atlasURLRegexp = regexp.MustCompile(`(?i)(?:https?|wss?)://[^\s"]+`)
 
 func scrubURLs(s string) string {
 	return atlasURLRegexp.ReplaceAllString(s, "[REDACTED URL]")
