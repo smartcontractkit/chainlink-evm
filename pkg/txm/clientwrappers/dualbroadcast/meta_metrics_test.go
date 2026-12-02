@@ -147,7 +147,7 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 			}).
 			Return(nil)
 
-		metrics.emitAtlasError(t.Context(), "error_type", testURL, fmt.Errorf("Post %q: boom", u.String()), tx)
+		metrics.emitAtlasError(t.Context(), "error_type", testURL, errors.New("some error"), tx)
 
 		mockEmitter.AssertExpectations(t)
 
@@ -176,7 +176,7 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 			Return(errors.New("emit failed"))
 
 		// Should not panic, just log the error
-		metrics.emitAtlasError(t.Context(), "error_type", testURL, fmt.Errorf("Post %q: boom", u.String()), tx)
+		metrics.emitAtlasError(t.Context(), "error_type", testURL, errors.New("some error"), tx)
 
 		mockEmitter.AssertExpectations(t)
 	})
@@ -197,7 +197,7 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 		}
 
 		// Should not call Emit because GetMeta will fail
-		metrics.emitAtlasError(t.Context(), "error_type", testURL, fmt.Errorf("Post %q: boom", u.String()), tx)
+		metrics.emitAtlasError(t.Context(), "error_type", testURL, errors.New("some error"), tx)
 
 		// Emit should not be called when meta parsing fails
 		mockEmitter.AssertNotCalled(t, "Emit", mock.Anything, mock.Anything, mock.Anything)
