@@ -489,3 +489,73 @@ func asEIP55Address(t *testing.T, s string) *types.EIP55Address {
 	a := types.EIP55AddressFromAddress(common.HexToAddress(s))
 	return &a
 }
+
+func TestStatusOutputsRedactURLs(t *testing.T) {
+	const secret = "supersecret"
+	mustURL := config.MustParseURL
+	name := "primary"
+	cfg := &EVMConfig{
+		ChainID: sqlutil.NewI(1),
+		Nodes: EVMNodes{{
+			Name:              &name,
+			HTTPURL:           mustURL("https://user:" + secret + "@rpc.example.com/v1/" + secret + "?key=" + secret),
+			WSURL:             mustURL("wss://rpc.example.com/ws/" + secret),
+			HTTPURLExtraWrite: mustURL("https://write.example.com/" + secret),
+		}},
+	}
+	cfg.Transactions.AutoPurge.DetectionApiUrl = mustURL("https://detect.example.com/" + secret)
+	cfg.Transactions.TransactionManagerV2.CustomURL = mustURL("https://ofa.example.com/?api_key=" + secret)
+	cfg.Transactions.TransactionManagerV2.CustomURLs = []*config.URL{mustURL("https://ofa2.example.com/" + secret)}
+
+	origHTTP := cfg.Nodes[0].HTTPURL.String()
+
+	t.Run("RedactedTOMLString", func(t *testing.T) {
+		s, err := cfg.RedactedTOMLString()
+		require.NoError(t, err)
+		assert.NotContains(t, s, secret)
+		assert.Contains(t, s, "https://rpc.example.com")
+		assert.Contains(t, s, "wss://rpc.example.com")
+		assert.Contains(t, s, "https://ofa2.example.com")
+		assert.Contains(t, s, "https://detect.example.com")
+	})
+	t.Run("RedactTOMLString wraps TOMLString", func(t *testing.T) {
+		raw, err := cfg.TOMLString()
+		require.NoError(t, err)
+		require.Contains(t, raw, secret)
+		s, err := RedactTOMLString(raw)
+		require.NoError(t, err)
+		assert.NotContains(t, s, secret)
+		direct, err := cfg.RedactedTOMLString()
+		require.NoError(t, err)
+		assert.Equal(t, direct, s)
+	})
+	t.Run("original not mutated", func(t *testing.T) {
+		assert.Equal(t, origHTTP, cfg.Nodes[0].HTTPURL.String())
+	})
+	t.Run("Chains", func(t *testing.T) {
+		r, _, err := EVMConfigs{cfg}.Chains()
+		require.NoError(t, err)
+		require.Len(t, r, 1)
+		assert.NotContains(t, r[0].Config, secret)
+	})
+	t.Run("NodeStatus and NodeStatuses", func(t *testing.T) {
+		ns, err := EVMConfigs{cfg}.NodeStatus(name)
+		require.NoError(t, err)
+		assert.NotContains(t, ns.Config, secret)
+		all, err := EVMConfigs{cfg}.NodeStatuses()
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		assert.NotContains(t, all[0].Config, secret)
+	})
+	t.Run("legacy Node", func(t *testing.T) {
+		n, err := EVMConfigs{cfg}.Node(name)
+		require.NoError(t, err)
+		assert.Equal(t, "https://rpc.example.com", n.HTTPURL.String)
+		assert.Equal(t, "wss://rpc.example.com", n.WSURL.String)
+	})
+	t.Run("Node.RedactedTOMLString", func(t *testing.T) {
+		s, err := cfg.Nodes[0].RedactedTOMLString()
+		require.NoError(t, err)
+		assert.NotContains(t, s, secret)
+	})
+}

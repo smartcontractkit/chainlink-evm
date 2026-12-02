@@ -140,7 +140,7 @@ func (cs EVMConfigs) Chains(ids ...string) (r []commontypes.ChainStatus, total i
 			ID:      ch.ChainID.String(),
 			Enabled: ch.IsEnabled(),
 		}
-		ch2.Config, err = ch.TOMLString()
+		ch2.Config, err = ch.RedactedTOMLString()
 		if err != nil {
 			return
 		}
@@ -186,10 +186,10 @@ func legacyNode(n *Node, chainID *sqlutil.Big) (v2 types.Node) {
 	v2.Name = *n.Name
 	v2.EVMChainID = *chainID
 	if n.HTTPURL != nil {
-		v2.HTTPURL = null.StringFrom(n.HTTPURL.String())
+		v2.HTTPURL = null.StringFrom(redactURL(n.HTTPURL))
 	}
 	if n.WSURL != nil {
-		v2.WSURL = null.StringFrom(n.WSURL.String())
+		v2.WSURL = null.StringFrom(redactURL(n.WSURL))
 	}
 	if n.SendOnly != nil {
 		v2.SendOnly = *n.SendOnly
@@ -207,12 +207,84 @@ func nodeStatus(n *Node, chainID string) (commontypes.NodeStatus, error) {
 	var s commontypes.NodeStatus
 	s.ChainID = chainID
 	s.Name = *n.Name
-	b, err := toml.Marshal(n)
+	b, err := toml.Marshal(n.redacted())
 	if err != nil {
 		return commontypes.NodeStatus{}, err
 	}
 	s.Config = string(b)
 	return s, nil
+}
+
+// RedactedTOMLString returns the node config as TOML with every URL reduced to scheme://host.
+// Use it for status outputs; URLs may embed credentials or API keys in userinfo, path or query.
+func (n *Node) RedactedTOMLString() (string, error) {
+	b, err := toml.Marshal(n.redacted())
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// redactedURLPlaceholder replaces URLs that cannot be reduced to an origin.
+const redactedURLPlaceholder = "[REDACTED URL]"
+
+// redactURL reduces u to scheme://host, dropping userinfo, path, query and fragment.
+func redactURL(u *commonconfig.URL) string {
+	if u == nil {
+		return ""
+	}
+	if u.Host == "" {
+		if u.IsZero() {
+			return ""
+		}
+		return redactedURLPlaceholder
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+}
+
+// redactedURLCopy returns a new URL holding only scheme://host of u, or nil if u is nil.
+func redactedURLCopy(u *commonconfig.URL) *commonconfig.URL {
+	if u == nil {
+		return nil
+	}
+	if u.Host == "" {
+		// Nothing safe to keep (e.g. opaque or malformed URL).
+		return &commonconfig.URL{}
+	}
+	return (*commonconfig.URL)(&url.URL{Scheme: u.Scheme, Host: u.Host})
+}
+
+// redacted returns a copy of n with all URLs reduced to scheme://host. n is not modified.
+func (n *Node) redacted() *Node {
+	if n == nil {
+		return nil
+	}
+	cp := *n
+	cp.WSURL = redactedURLCopy(n.WSURL)
+	cp.HTTPURL = redactedURLCopy(n.HTTPURL)
+	cp.HTTPURLExtraWrite = redactedURLCopy(n.HTTPURLExtraWrite)
+	return &cp
+}
+
+// redacted returns a copy of c with all URLs reduced to scheme://host. c is not modified.
+func (c *EVMConfig) redacted() *EVMConfig {
+	cp := *c
+	cp.Chain.Transactions.AutoPurge.DetectionApiUrl = redactedURLCopy(c.Chain.Transactions.AutoPurge.DetectionApiUrl)
+	tm := &cp.Chain.Transactions.TransactionManagerV2
+	tm.CustomURL = redactedURLCopy(c.Chain.Transactions.TransactionManagerV2.CustomURL)
+	if c.Chain.Transactions.TransactionManagerV2.CustomURLs != nil {
+		tm.CustomURLs = make([]*commonconfig.URL, len(c.Chain.Transactions.TransactionManagerV2.CustomURLs))
+		for i, u := range c.Chain.Transactions.TransactionManagerV2.CustomURLs {
+			tm.CustomURLs[i] = redactedURLCopy(u)
+		}
+	}
+	if c.Nodes != nil {
+		cp.Nodes = make(EVMNodes, len(c.Nodes))
+		for i, n := range c.Nodes {
+			cp.Nodes[i] = n.redacted()
+		}
+	}
+	return &cp
 }
 
 func (cs EVMConfigs) nodes(id string) (ns EVMNodes) {
@@ -387,6 +459,22 @@ func (c *EVMConfig) TOMLString() (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// RedactedTOMLString is like TOMLString but with every URL (node RPC/WS URLs, DetectionApiUrl,
+// TransactionManagerV2 custom/OFA URLs) reduced to scheme://host. Use it for status outputs.
+func (c *EVMConfig) RedactedTOMLString() (string, error) {
+	return c.redacted().TOMLString()
+}
+
+// RedactTOMLString wraps the output of EVMConfig.TOMLString (or any equivalent EVM config TOML):
+// it re-parses the TOML and returns it re-marshaled with every URL reduced to scheme://host.
+func RedactTOMLString(tomlString string) (string, error) {
+	var c EVMConfig
+	if err := toml.Unmarshal([]byte(tomlString), &c); err != nil {
+		return "", fmt.Errorf("failed to parse EVM config TOML for redaction: %w", err)
+	}
+	return c.RedactedTOMLString()
 }
 
 type Chain struct {

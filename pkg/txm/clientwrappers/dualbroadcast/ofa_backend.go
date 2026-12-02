@@ -248,7 +248,7 @@ func (d *ofaBackend) postJSONRPC(ctx context.Context, from common.Address, body 
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.postURL(meta), bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s failed to create request: %w", d.ofa.name(), sanitizeURLError(err))
 	}
 	if err = d.signRequest(ctx, req, body, from); err != nil {
 		return nil, err
@@ -257,7 +257,8 @@ func (d *ofaBackend) postJSONRPC(ctx context.Context, from common.Address, body 
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s request failed: %w", d.ofa.name(), err)
+		// the transport error embeds the full request URL (path/query may carry API keys)
+		return nil, fmt.Errorf("%s request failed: %w", d.ofa.name(), sanitizeURLError(err))
 	}
 	defer resp.Body.Close()
 

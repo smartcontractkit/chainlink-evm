@@ -632,3 +632,22 @@ func TestNovaClient_NonceAt(t *testing.T) {
 	assert.Equal(t, addr, rpc.nonceAtCalls[0].Address)
 	assert.Equal(t, blockNum, rpc.nonceAtCalls[0].BlockNumber)
 }
+
+func TestNovaClient_SendTransaction_TransportErrorRedactsURL(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	customURL, err := url.Parse(server.URL + "/secret-path?api_key=supersecret")
+	require.NoError(t, err)
+	server.Close() // connection refused -> *url.Error embedding the full URL
+
+	client := newNovaClient(logger.Test(t), &testNovaRPC{}, customURL, testOFAMetrics(t), testKeyStore())
+	tx, attempt := newDualBroadcastTx(t, 1)
+	err = client.SendTransaction(context.Background(), tx, attempt)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "supersecret")
+	assert.NotContains(t, err.Error(), "secret-path")
+	assert.Contains(t, err.Error(), "request failed")
+
+	var ue *url.Error
+	require.ErrorAs(t, err, &ue)
+	assert.Equal(t, (&url.URL{Scheme: customURL.Scheme, Host: customURL.Host}).String(), ue.URL)
+}

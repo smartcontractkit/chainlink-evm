@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	ethcommon "github.com/ethereum/go-ethereum/common"
-	gotoml "github.com/pelletier/go-toml/v2"
 	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/multierr"
 
@@ -555,14 +554,19 @@ func (c *chain) LatestHead(_ context.Context) (types.Head, error) {
 }
 
 func (c *chain) GetChainStatus(ctx context.Context) (types.ChainStatus, error) {
-	toml, err := c.cfg.EVM().TOMLString()
+	rawTOML, err := c.cfg.EVM().TOMLString()
+	if err != nil {
+		return types.ChainStatus{}, err
+	}
+	// status outputs must not expose RPC/OFA URLs, which may embed credentials
+	redacted, err := toml.RedactTOMLString(rawTOML)
 	if err != nil {
 		return types.ChainStatus{}, err
 	}
 	return types.ChainStatus{
 		ID:      c.ID().String(),
 		Enabled: c.cfg.EVM().IsEnabled(),
-		Config:  toml,
+		Config:  redacted,
 	}, nil
 }
 
@@ -606,7 +610,7 @@ func (c *chain) listNodeStatuses(start, end int) ([]types.NodeStatus, int, error
 	states := c.Client().NodeStates()
 	for _, n := range nodes[start:end] {
 		var nodeState string
-		toml, err := gotoml.Marshal(n)
+		nodeTOML, err := n.RedactedTOMLString()
 		if err != nil {
 			return nil, -1, err
 		}
@@ -623,7 +627,7 @@ func (c *chain) listNodeStatuses(start, end int) ([]types.NodeStatus, int, error
 		stats = append(stats, types.NodeStatus{
 			ChainID: c.ID().String(),
 			Name:    *n.Name,
-			Config:  string(toml),
+			Config:  nodeTOML,
 			State:   nodeState,
 		})
 	}
