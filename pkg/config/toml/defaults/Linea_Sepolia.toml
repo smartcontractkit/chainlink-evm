@@ -5,7 +5,9 @@ NoNewHeadsThreshold = '0'
 
 [GasEstimator]
 EIP1559DynamicFees = true
-PriceMin = '1 wei'
+BumpMin = '500 mwei'
+BumpPercent = 40
+PriceMin = '400 mwei'
 
 [Transactions]
 ResendAfterThreshold = '3m'
