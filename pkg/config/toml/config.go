@@ -269,9 +269,9 @@ func (n *Node) redacted() *Node {
 // redacted returns a copy of c with all URLs reduced to scheme://host. c is not modified.
 func (c *EVMConfig) redacted() *EVMConfig {
 	cp := *c
-	cp.Chain.Transactions.AutoPurge.DetectionApiUrl = redactedURLCopy(c.Chain.Transactions.AutoPurge.DetectionApiUrl)
-	tm := &cp.Chain.Transactions.TransactionManagerV2
-	tm.CustomURL = redactedURLCopy(c.Chain.Transactions.TransactionManagerV2.CustomURL)
+	cp.Transactions.AutoPurge.DetectionApiUrl = redactedURLCopy(c.Transactions.AutoPurge.DetectionApiUrl)
+	tm := &cp.Transactions.TransactionManagerV2
+	tm.CustomURL = redactedURLCopy(c.Transactions.TransactionManagerV2.CustomURL)
 	if c.Chain.Transactions.TransactionManagerV2.CustomURLs != nil {
 		tm.CustomURLs = make([]*commonconfig.URL, len(c.Chain.Transactions.TransactionManagerV2.CustomURLs))
 		for i, u := range c.Chain.Transactions.TransactionManagerV2.CustomURLs {
