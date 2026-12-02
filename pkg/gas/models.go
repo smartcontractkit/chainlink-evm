@@ -99,7 +99,13 @@ func NewEstimator(lggr logger.Logger, ethClient FeeEstimatorClient, chainType ch
 				return nil, fmt.Errorf("failed to initialize Arbitrum L1 oracle: %w", err)
 			}
 		}
-		newEstimator = NewArbitrumEstimator(lggr, geCfg, ethClient, chainID, arbOracle)
+		var priceEstimator EvmEstimator
+		if df {
+			priceEstimator = NewFeeHistoryEstimator(lggr, ethClient, newFeeHistoryEstimatorConfig(geCfg, chaintype.ChainArbitrum), chainID, arbOracle)
+		} else {
+			priceEstimator = NewSuggestedPriceEstimator(lggr, ethClient, geCfg, chaintype.ChainArbitrum, arbOracle)
+		}
+		newEstimator = NewArbitrumEstimator(lggr, priceEstimator, geCfg.LimitMax(), arbOracle)
 	case "BlockHistory":
 		newEstimator = NewBlockHistoryEstimator(lggr, ethClient, chainType, geCfg, bh, chainID, l1Oracle)
 	case "FixedPrice":
@@ -107,22 +113,26 @@ func NewEstimator(lggr logger.Logger, ethClient FeeEstimatorClient, chainType ch
 	case "L2Suggested", "SuggestedPrice":
 		newEstimator = NewSuggestedPriceEstimator(lggr, ethClient, geCfg, chainType, l1Oracle)
 	case "FeeHistory":
-		ccfg := FeeHistoryEstimatorConfig{
-			BumpPercent:            geCfg.BumpPercent(),
-			CacheTimeout:           geCfg.FeeHistory().CacheTimeout(),
-			EIP1559:                geCfg.EIP1559DynamicFees(),
-			BlockHistorySize:       uint64(geCfg.BlockHistory().BlockHistorySize()),
-			RewardPercentile:       float64(geCfg.BlockHistory().TransactionPercentile()),
-			ConnectivityPercentile: float64(geCfg.BlockHistory().CheckInclusionPercentile()),
-			ChainType:              chainType,
-		}
-		newEstimator = NewFeeHistoryEstimator(lggr, ethClient, ccfg, chainID, l1Oracle)
+		newEstimator = NewFeeHistoryEstimator(lggr, ethClient, newFeeHistoryEstimatorConfig(geCfg, chainType), chainID, l1Oracle)
 	default:
 		lggr.Warnf("GasEstimator: unrecognised mode '%s', falling back to FixedPriceEstimator", s)
 		newEstimator = NewFixedPriceEstimator(geCfg, ethClient, bh.EIP1559FeeCapBufferBlocks(), lggr, l1Oracle)
 	}
 
 	return NewEvmFeeEstimator(lggr, newEstimator, df, geCfg, ethClient), nil
+}
+
+func newFeeHistoryEstimatorConfig(geCfg evmconfig.GasEstimator, chainType chaintype.ChainType) FeeHistoryEstimatorConfig {
+	bh := geCfg.BlockHistory()
+	return FeeHistoryEstimatorConfig{
+		BumpPercent:            geCfg.BumpPercent(),
+		CacheTimeout:           geCfg.FeeHistory().CacheTimeout(),
+		EIP1559:                geCfg.EIP1559DynamicFees(),
+		BlockHistorySize:       uint64(bh.BlockHistorySize()),
+		RewardPercentile:       float64(bh.TransactionPercentile()),
+		ConnectivityPercentile: float64(bh.CheckInclusionPercentile()),
+		ChainType:              chainType,
+	}
 }
 
 // DynamicFee encompasses both FeeCap and TipCap for EIP1559 transactions

@@ -22,6 +22,7 @@ import (
 
 	"github.com/smartcontractkit/chainlink-evm/pkg/assets"
 	evmconfig "github.com/smartcontractkit/chainlink-evm/pkg/config"
+	"github.com/smartcontractkit/chainlink-evm/pkg/config/chaintype"
 	"github.com/smartcontractkit/chainlink-evm/pkg/gas"
 	"github.com/smartcontractkit/chainlink-evm/pkg/gas/mocks"
 	"github.com/smartcontractkit/chainlink-evm/pkg/gas/rollups"
@@ -86,6 +87,26 @@ func (a *arbConfig) SenderAddress() *evmtypes.EIP55Address {
 	return nil
 }
 
+// newArbitrumEstimator creates the Arbitrum estimator the same way NewEstimator does.
+func newArbitrumEstimator(t *testing.T, cfg *arbConfig, ethClient gas.FeeEstimatorClient, chainID *big.Int, l1Oracle rollups.ArbL1GasOracle) gas.EvmEstimator {
+	lggr := logger.Test(t)
+	var priceEstimator gas.EvmEstimator
+	if cfg.eip1559 {
+		priceEstimator = gas.NewFeeHistoryEstimator(lggr, ethClient, gas.FeeHistoryEstimatorConfig{
+			BumpPercent:            cfg.BumpPercent(),
+			CacheTimeout:           cfg.FeeHistory().CacheTimeout(),
+			EIP1559:                true,
+			BlockHistorySize:       uint64(cfg.BlockHistory().BlockHistorySize()),
+			RewardPercentile:       float64(cfg.BlockHistory().TransactionPercentile()),
+			ConnectivityPercentile: float64(cfg.BlockHistory().CheckInclusionPercentile()),
+			ChainType:              chaintype.ChainArbitrum,
+		}, chainID, l1Oracle)
+	} else {
+		priceEstimator = gas.NewSuggestedPriceEstimator(lggr, ethClient, cfg, chaintype.ChainArbitrum, l1Oracle)
+	}
+	return gas.NewArbitrumEstimator(lggr, priceEstimator, cfg.LimitMax(), l1Oracle)
+}
+
 func TestArbitrumEstimator(t *testing.T) {
 	t.Parallel()
 
@@ -103,7 +124,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 		_, _, err = o.GetLegacyGas(tests.Context(t), calldata, gasLimit, maxGasPrice)
 		assert.EqualError(t, err, "estimator is not started")
 	})
@@ -129,7 +150,7 @@ func TestArbitrumEstimator(t *testing.T) {
 			assert.Equal(t, big.NewInt(-1), blockNumber)
 		}).Return(zeros.Bytes(), nil)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{v: maxGasLimit, bumpPercent: bumpPercent, bumpMin: bumpMin}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{v: maxGasLimit, bumpPercent: bumpPercent, bumpMin: bumpMin}, feeEstimatorClient, chainID, l1Oracle)
 		servicetest.RunHealthy(t, o)
 		gasPrice, chainSpecificGasLimit, err := o.GetLegacyGas(tests.Context(t), calldata, gasLimit, maxGasPrice)
 		require.NoError(t, err)
@@ -143,7 +164,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 
 		feeEstimatorClient.On("CallContext", mock.Anything, mock.Anything, "eth_gasPrice").Return(nil).Run(func(args mock.Arguments) {
 			res := args.Get(1).(*hexutil.Big)
@@ -170,7 +191,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 
 		feeEstimatorClient.On("CallContext", mock.Anything, mock.Anything, "eth_gasPrice").Return(nil).Run(func(args mock.Arguments) {
 			res := args.Get(1).(*hexutil.Big)
@@ -196,7 +217,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 		_, _, err = o.BumpLegacyGas(tests.Context(t), assets.NewWeiI(42), gasLimit, assets.NewWeiI(10), nil)
 		assert.EqualError(t, err, "estimator is not started")
 	})
@@ -206,7 +227,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 
 		feeEstimatorClient.On("CallContext", mock.Anything, mock.Anything, "eth_gasPrice").Return(pkgerrors.New("kaboom"))
 		feeEstimatorClient.On("CallContract", mock.Anything, mock.IsType(ethereum.CallMsg{}), mock.IsType(&big.Int{})).Run(func(args mock.Arguments) {
@@ -228,7 +249,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 		_, err = o.GetDynamicFee(tests.Context(t), maxGasPrice)
 		assert.EqualError(t, err, "dynamic fees are not implemented for this estimator")
 	})
@@ -238,7 +259,7 @@ func TestArbitrumEstimator(t *testing.T) {
 		l1Oracle, err := rollups.NewArbitrumL1GasOracle(logger.Test(t), feeEstimatorClient)
 		require.NoError(t, err)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{}, feeEstimatorClient, chainID, l1Oracle)
 		fee := gas.DynamicFee{
 			GasFeeCap: assets.NewWeiI(42),
 			GasTipCap: assets.NewWeiI(5),
@@ -274,7 +295,7 @@ func TestArbitrumEstimator(t *testing.T) {
 			assert.Equal(t, big.NewInt(-1), blockNumber)
 		}).Return(b.Bytes(), nil)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{v: maxGasLimit, bumpPercent: bumpPercent, bumpMin: bumpMin}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{v: maxGasLimit, bumpPercent: bumpPercent, bumpMin: bumpMin}, feeEstimatorClient, chainID, l1Oracle)
 		servicetest.RunHealthy(t, o)
 		gasPrice, chainSpecificGasLimit, err := o.GetLegacyGas(tests.Context(t), calldata, gasLimit, maxGasPrice)
 		require.NoError(t, err)
@@ -310,7 +331,7 @@ func TestArbitrumEstimator(t *testing.T) {
 			assert.Equal(t, big.NewInt(-1), blockNumber)
 		}).Return(b.Bytes(), nil)
 
-		o := gas.NewArbitrumEstimator(logger.Test(t), &arbConfig{v: maxGasLimit, bumpPercent: bumpPercent, bumpMin: bumpMin}, feeEstimatorClient, chainID, l1Oracle)
+		o := newArbitrumEstimator(t, &arbConfig{v: maxGasLimit, bumpPercent: bumpPercent, bumpMin: bumpMin}, feeEstimatorClient, chainID, l1Oracle)
 		servicetest.RunHealthy(t, o)
 		gasPrice, chainSpecificGasLimit, err := o.GetLegacyGas(tests.Context(t), calldata, gasLimit, maxGasPrice)
 		require.Error(t, err, "expected error but got (%s, %d)", gasPrice, chainSpecificGasLimit)
@@ -357,7 +378,7 @@ func TestArbitrumEstimator(t *testing.T) {
 			blockHistory: gas.MockBlockHistoryConfig{BlockHistorySizeF: 5, TransactionPercentileF: 60},
 		}
 
-		arbEst := gas.NewArbitrumEstimator(logger.Test(t), cfg, feeEstimatorClient, chainID, l1Oracle)
+		arbEst := newArbitrumEstimator(t, cfg, feeEstimatorClient, chainID, l1Oracle)
 		wrapped := gas.NewEvmFeeEstimator(logger.Test(t), arbEst, true, cfg, feeEstimatorClient)
 		servicetest.RunHealthy(t, wrapped)
 
@@ -415,7 +436,7 @@ func TestArbitrumEstimator(t *testing.T) {
 			blockHistory: gas.MockBlockHistoryConfig{BlockHistorySizeF: 5, TransactionPercentileF: 60},
 		}
 
-		arbEst := gas.NewArbitrumEstimator(logger.Test(t), cfg, feeEstimatorClient, chainID, l1Oracle)
+		arbEst := newArbitrumEstimator(t, cfg, feeEstimatorClient, chainID, l1Oracle)
 		wrapped := gas.NewEvmFeeEstimator(logger.Test(t), arbEst, true, cfg, feeEstimatorClient)
 		servicetest.RunHealthy(t, wrapped)
 
@@ -468,7 +489,7 @@ func TestArbitrumEstimator(t *testing.T) {
 			blockHistory: gas.MockBlockHistoryConfig{BlockHistorySizeF: 5, TransactionPercentileF: 60},
 		}
 
-		arbEst := gas.NewArbitrumEstimator(logger.Test(t), cfg, feeEstimatorClient, chainID, l1Oracle)
+		arbEst := newArbitrumEstimator(t, cfg, feeEstimatorClient, chainID, l1Oracle)
 		wrapped := gas.NewEvmFeeEstimator(logger.Test(t), arbEst, true, cfg, feeEstimatorClient)
 		servicetest.RunHealthy(t, wrapped)
 
