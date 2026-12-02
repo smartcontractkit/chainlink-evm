@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/url"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap/zapcore"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
@@ -145,7 +147,7 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 			}).
 			Return(nil)
 
-		metrics.emitAtlasError(t.Context(), "error_type", testURL, errors.New("some error"), tx)
+		metrics.emitAtlasError(t.Context(), "error_type", testURL, fmt.Errorf("Post %q: boom", u.String()), tx)
 
 		mockEmitter.AssertExpectations(t)
 
@@ -174,7 +176,7 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 			Return(errors.New("emit failed"))
 
 		// Should not panic, just log the error
-		metrics.emitAtlasError(t.Context(), "error_type", testURL, errors.New("some error"), tx)
+		metrics.emitAtlasError(t.Context(), "error_type", testURL, fmt.Errorf("Post %q: boom", u.String()), tx)
 
 		mockEmitter.AssertExpectations(t)
 	})
@@ -195,10 +197,48 @@ func TestMetaClient_emitAtlasError(t *testing.T) {
 		}
 
 		// Should not call Emit because GetMeta will fail
-		metrics.emitAtlasError(t.Context(), "error_type", testURL, errors.New("some error"), tx)
+		metrics.emitAtlasError(t.Context(), "error_type", testURL, fmt.Errorf("Post %q: boom", u.String()), tx)
 
 		// Emit should not be called when meta parsing fails
 		mockEmitter.AssertNotCalled(t, "Emit", mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("redacts atlas url and error text in event and logs", func(t *testing.T) {
+		t.Parallel()
+		const secret = "dOnOtLeAkAnyOfThis"
+		observedLggr, logs := logger.TestObserved(t, zapcore.DebugLevel)
+		mockEmitter := new(mockBeholderEmitter)
+		metrics, err := NewMetaMetrics(testChainID.String(), observedLggr)
+		require.NoError(t, err)
+		metrics.emitter = mockEmitter
+
+		u, err := url.Parse("https://user:" + secret + "@atlas.example.com/" + secret + "?api_key=" + secret)
+		require.NoError(t, err)
+		tx := &types.Transaction{ID: 1}
+
+		var capturedBody []byte
+		mockEmitter.On("Emit", mock.Anything, mock.Anything, mock.Anything).
+			Run(func(args mock.Arguments) {
+				capturedBody = args.Get(1).([]byte)
+			}).
+			Return(nil)
+
+		metrics.emitAtlasError(t.Context(), "send_request", u, fmt.Errorf("Post %q: boom", u.String()), tx)
+
+		var emittedMsg pb.FastLaneAtlasError
+		require.NoError(t, proto.Unmarshal(capturedBody, &emittedMsg))
+		assert.Equal(t, "https://atlas.example.com", emittedMsg.AtlasUrl)
+		assert.NotContains(t, emittedMsg.ErrorMessage, secret)
+		assert.Contains(t, emittedMsg.ErrorMessage, "[REDACTED URL]")
+
+		beholderLogs := logs.FilterMessageSnippet("Beholder").All()
+		require.NotEmpty(t, beholderLogs)
+		for _, entry := range beholderLogs {
+			message := entry.ContextMap()["message"]
+			require.IsType(t, "", message)
+			assert.NotContains(t, message, secret)
+			assert.Contains(t, message, "atlas.example.com")
+		}
 	})
 }
 

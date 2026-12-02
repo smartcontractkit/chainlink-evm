@@ -387,7 +387,7 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.customURL.String(), bytes.NewBuffer(body))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create POST request: %w", err)
+		return nil, fmt.Errorf("failed to create POST request: %w", redactURLError(err))
 	}
 	req.Header.Add("Content-Type", "application/json")
 
@@ -410,7 +410,7 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 			a.metrics.RecordStatusCode(ctx, 0, feedAddress)
 		}
 
-		return nil, fmt.Errorf("failed to send POST request with latency %s: %w", latency, err)
+		return nil, fmt.Errorf("failed to send POST request with latency %s: %w", latency, redactURLError(err))
 	}
 
 	defer resp.Body.Close()
@@ -419,7 +419,7 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 	a.metrics.RecordStatusCode(ctx, resp.StatusCode, feedAddress)
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("request %v failed with status: %d", req, resp.StatusCode)
+		return nil, fmt.Errorf("atlas request failed with status %d", resp.StatusCode)
 	}
 
 	data, err := io.ReadAll(resp.Body)
@@ -459,6 +459,22 @@ func (a *MetaClient) SendRequest(parentCtx context.Context, tx *types.Transactio
 	}
 
 	return VerifyResponse(response.Result.MetacalldataResponse, dualBroadcastParams, tx.Data, tx.FromAddress, fwdrDestAddress)
+}
+
+// redactURLError reduces the URL of a *url.Error in err's chain to scheme://host,
+// since the path and query of an Atlas URL may carry API keys. The error is
+// modified in place so errors.Is/As matching on the chain keeps working.
+func redactURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		u, perr := url.Parse(ue.URL)
+		if perr != nil {
+			ue.URL = "[REDACTED URL]"
+		} else {
+			ue.URL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+		}
+	}
+	return err
 }
 
 func VerifyResponse(metacalldata MetacalldataResponse, dualBroadcastParams string, txData []byte, fromAddress common.Address, fwdrDestAddress common.Address) (*MetacalldataResponse, error) {
