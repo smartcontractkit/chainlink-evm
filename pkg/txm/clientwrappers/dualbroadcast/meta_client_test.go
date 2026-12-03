@@ -1,26 +1,18 @@
 package dualbroadcast_test
 
 import (
-	"context"
 	"encoding/hex"
 	"encoding/json"
 	"math/big"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
-	evmtypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 
-	"github.com/smartcontractkit/chainlink-evm/pkg/assets"
-	"github.com/smartcontractkit/chainlink-evm/pkg/gas"
 	"github.com/smartcontractkit/chainlink-evm/pkg/txm"
 	"github.com/smartcontractkit/chainlink-evm/pkg/txm/clientwrappers/dualbroadcast"
 	"github.com/smartcontractkit/chainlink-evm/pkg/txm/types"
@@ -140,96 +132,5 @@ func TestMetaClient_VerifyResponse_MultipleDapps(t *testing.T) {
 		params := "destination=0x1b4cb47622705f0f67b6b18bbd1aa1a91fc77d37"
 		_, err = dualbroadcast.VerifyResponse(response.Result.MetacalldataResponse, params, txData, fromAddress, fwdrDestAddress)
 		require.ErrorContains(t, err, "incorrect size for info params")
-	})
-}
-
-type fakeMetaKeystore struct{}
-
-func (fakeMetaKeystore) SignMessage(context.Context, common.Address, []byte) ([]byte, error) {
-	return []byte{1}, nil
-}
-
-func (fakeMetaKeystore) SignTx(_ context.Context, _ common.Address, tx *evmtypes.Transaction) (*evmtypes.Transaction, error) {
-	return tx, nil
-}
-
-func newSendRequestFixtures() (*types.Transaction, *types.Attempt) {
-	tx := &types.Transaction{
-		ID:          1,
-		FromAddress: common.HexToAddress("0x1"),
-		ToAddress:   common.HexToAddress("0x2"),
-		Data:        []byte{0xde, 0xad},
-	}
-	attempt := &types.Attempt{Fee: gas.EvmFee{GasPrice: assets.NewWeiI(1)}}
-	return tx, attempt
-}
-
-func TestMetaClient_SendRequest_RedactsURL(t *testing.T) {
-	const secret = "dOnOtLeAkAnyOfThis"
-
-	t.Run("non-200 status", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusUnauthorized)
-		}))
-		defer server.Close()
-
-		customURL, err := url.Parse(server.URL + "/" + secret + "?api_key=" + secret)
-		require.NoError(t, err)
-		client, err := dualbroadcast.NewMetaClient(logger.Test(t), nil, fakeMetaKeystore{}, customURL, big.NewInt(1337), nil, nil, txm.NewNoopTxmMetrics())
-		require.NoError(t, err)
-
-		tx, attempt := newSendRequestFixtures()
-		_, err = client.SendRequest(t.Context(), tx, attempt, "", common.Address{}, common.Address{})
-		require.EqualError(t, err, "atlas request failed with status 401")
-	})
-
-	t.Run("transport error", func(t *testing.T) {
-		release := make(chan struct{})
-		server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-			<-release
-		}))
-		defer server.Close()
-		defer close(release)
-
-		customURL, err := url.Parse(strings.Replace(server.URL, "http://", "http://user:pass@", 1) + "/" + secret + "?api_key=" + secret)
-		require.NoError(t, err)
-		timeout := 50 * time.Millisecond
-		client, err := dualbroadcast.NewMetaClient(logger.Test(t), nil, fakeMetaKeystore{}, customURL, big.NewInt(1337), nil, &timeout, txm.NewNoopTxmMetrics())
-		require.NoError(t, err)
-
-		tx, attempt := newSendRequestFixtures()
-		_, err = client.SendRequest(t.Context(), tx, attempt, "", common.Address{}, common.Address{})
-		require.Error(t, err)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
-
-		var ue *url.Error
-		require.ErrorAs(t, err, &ue)
-		require.Equal(t, "http://"+customURL.Host, ue.URL)
-		require.NotContains(t, err.Error(), secret)
-		require.NotContains(t, err.Error(), "user:pass")
-		require.NotContains(t, err.Error(), "api_key")
-	})
-
-	t.Run("malformed redirect location", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Location", "https://atlas.example/tenant'blue/"+secret+"/%zz")
-			w.WriteHeader(http.StatusFound)
-		}))
-		defer server.Close()
-
-		customURL, err := url.Parse(server.URL)
-		require.NoError(t, err)
-		client, err := dualbroadcast.NewMetaClient(logger.Test(t), nil, fakeMetaKeystore{}, customURL, big.NewInt(1337), nil, nil, txm.NewNoopTxmMetrics())
-		require.NoError(t, err)
-
-		tx, attempt := newSendRequestFixtures()
-		_, err = client.SendRequest(t.Context(), tx, attempt, "", common.Address{}, common.Address{})
-		require.Error(t, err)
-
-		var ue *url.Error
-		require.ErrorAs(t, err, &ue, "error chain must stay inspectable")
-		require.NotContains(t, err.Error(), secret)
-		require.NotContains(t, err.Error(), "blue")
-		require.NotContains(t, err.Error(), "atlas.example")
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -121,23 +120,6 @@ func (m *MetaMetrics) RecordSendOperationError(ctx context.Context, feedAddress 
 	)
 }
 
-// atlasURLRegexp matches full HTTP(S)/WS(S) URLs so paths, query params,
-// credentials and API keys can be scrubbed from error text.
-var atlasURLRegexp = regexp.MustCompile(`(?i)(?:https?|wss?)://[^\s"]+`)
-
-func scrubURLs(s string) string {
-	return atlasURLRegexp.ReplaceAllString(s, "[REDACTED URL]")
-}
-
-// originOnly reduces u to scheme://host, dropping userinfo, path and query,
-// any of which may carry API keys.
-func originOnly(u *url.URL) string {
-	if u == nil {
-		return ""
-	}
-	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
-}
-
 // emitAtlasError emits an OTel event to track FastLane Atlas errors
 func (m *MetaMetrics) emitAtlasError(ctx context.Context, errType string, customURL *url.URL, cause error, tx *types.Transaction) {
 	var nonce string
@@ -147,7 +129,7 @@ func (m *MetaMetrics) emitAtlasError(ctx context.Context, errType string, custom
 
 	meta, err := tx.GetMeta()
 	if err != nil {
-		m.lggr.Errorw(fmt.Sprintf("Failed to get meta for tx. Error to emit was: %v", scrubURLs(cause.Error())), "txId", tx.ID, "err", err)
+		m.lggr.Errorw(fmt.Sprintf("Failed to get meta for tx. Error to emit was: %v", cause), "txId", tx.ID, "err", err)
 		return
 	}
 
@@ -163,9 +145,9 @@ func (m *MetaMetrics) emitAtlasError(ctx context.Context, errType string, custom
 		FeedAddress:   destAddress,
 		Nonce:         nonce,
 		ErrorType:     errType,
-		ErrorMessage:  scrubURLs(cause.Error()),
+		ErrorMessage:  cause.Error(),
 		TransactionId: tx.ID,
-		AtlasUrl:      originOnly(customURL),
+		AtlasUrl:      customURL.String(),
 		CreatedAt:     time.Now().UnixMicro(),
 	}
 
