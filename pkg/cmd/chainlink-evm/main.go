@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -33,6 +34,11 @@ const (
 	nodeURLKeyWS             = "WSURL"
 	nodeURLKeyHTTPExtraWrite = "HTTPURLExtraWrite"
 )
+
+// Full HTTP(S)/WS(S) URLs, including paths,
+// query params, credentials, and API keys.
+// Apostrophes are valid URL characters, so only whitespace and double quotes end a match.
+var sensitiveURLRegexp = regexp.MustCompile(`(?i)(?:https?|wss?)://[^\s"]+`)
 
 func main() {
 	s := loop.MustNewStartedServer("PluginEVM")
@@ -73,8 +79,8 @@ func (c *pluginRelayer) NewRelayer(ctx context.Context, configTOML string, keyst
 		EVM evmcfg.EVMConfig
 	}
 
-	if err := commonconfig.DecodeTOML(strings.NewReader(configTOML), &cfg); err != nil {
-		return nil, fmt.Errorf("failed to decode config toml: %w:\n\t%s", err, configTOML)
+	if err := decodePluginConfig(configTOML, &cfg); err != nil {
+		return nil, err
 	}
 
 	// TODO validate?
@@ -178,6 +184,21 @@ func (c *pluginRelayer) NewRelayer(ctx context.Context, configTOML string, keyst
 	c.SubService(ra)
 
 	return ra, nil
+}
+
+// decodePluginConfig decodes configTOML into cfg. The raw document is not
+// included in the error: it can contain provider URLs with API keys. The
+// decoder error is scrubbed as well, because it quotes the value that failed
+// and, in strict mode, nearby document lines.
+func decodePluginConfig(configTOML string, cfg any) error {
+	if err := commonconfig.DecodeTOML(strings.NewReader(configTOML), cfg); err != nil {
+		return fmt.Errorf("failed to decode config toml: %s", sanitizeURLs(err.Error()))
+	}
+	return nil
+}
+
+func sanitizeURLs(s string) string {
+	return sensitiveURLRegexp.ReplaceAllString(s, "[REDACTED URL]")
 }
 
 type DatabaseConfig struct {
