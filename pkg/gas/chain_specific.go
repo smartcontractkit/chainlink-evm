@@ -28,6 +28,14 @@ func chainSpecificIsUsable(tx evmtypes.Transaction, baseFee *assets.Wei, chainTy
 		if tx.Type == 0x7e {
 			return false
 		}
+		// This is a post-execution system transaction type introduced in the Lagoon upgrade.
+		// It is appended to each block to carry per-transaction gas refunds (receipt
+		// gasUsed = evmGasUsed - refund) and is not a user transaction, so it has no
+		// meaningful gas price. We discard it for the same reason as deposit transactions to avoid
+		// flooding the logs with warnings.
+		if tx.Type == 0x7d {
+			return false
+		}
 	}
 	if chainType == chaintype.ChainCelo {
 		// Celo specific transaction types that utilize the feeCurrency field.

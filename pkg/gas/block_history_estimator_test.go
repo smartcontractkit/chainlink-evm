@@ -1432,6 +1432,20 @@ func TestBlockHistoryEstimator_IsUsable(t *testing.T) {
 		assert.True(t, bhe.IsUsable(tx, block, defaultChainType, geCfg.PriceMin(), logger.Test(t)))
 	})
 
+	t.Run("returns false if transaction is of type 0x7d only on OP stack chains", func(t *testing.T) {
+		tx := evmtypes.Transaction{Type: 0x7d, GasPrice: assets.NewWeiI(10), GasLimit: 42, Hash: utils.NewHash()}
+		for _, ct := range []chaintype.ChainType{
+			chaintype.ChainOptimismBedrock,
+			chaintype.ChainKroma,
+			chaintype.ChainScroll,
+			chaintype.ChainZircuit,
+		} {
+			assert.False(t, bhe.IsUsable(tx, block, ct, geCfg.PriceMin(), logger.Test(t)), "chain type %s", ct)
+		}
+
+		assert.True(t, bhe.IsUsable(tx, block, defaultChainType, geCfg.PriceMin(), logger.Test(t)))
+	})
+
 	t.Run("returns false if transaction is of type 0x7c, 0x7b, or 0x7e only on Celo", func(t *testing.T) {
 		tx := evmtypes.Transaction{Type: 0x7c, GasPrice: assets.NewWeiI(10), GasLimit: 42, Hash: utils.NewHash()}
 		assert.False(t, bhe.IsUsable(tx, block, chaintype.ChainCelo, geCfg.PriceMin(), logger.Test(t)))
