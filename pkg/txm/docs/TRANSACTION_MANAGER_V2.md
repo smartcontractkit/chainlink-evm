@@ -11,4 +11,6 @@
 - `txm_num_broadcasted_transactions`: total number of successful broadcasted transactions.
 - `txm_num_confirmed_transactions`: total number of confirmed transactions. Note that this can happen multiple times per transaction in the case of re-orgs.
 - `txm_num_nonce_gaps`: total number of nonce gaps created that the transaction manager had to fill.
-- `txm_time_until_tx_confirmed`: The amount of time elapsed from a transaction being broadcast to being included in a block. 
+- `txm_time_until_tx_confirmed`: Time in seconds from initial broadcast until TXM observes confirmation.
+- `txm_reached_max_attempts`: gauge that is 1 while the oldest unconfirmed transaction of an address has reached the max attempts threshold, 0 otherwise. It may only be raised for a few seconds, so it can be missed by a scrape.
+- `txm_rpc_nonce`: the latest confirmed nonce reported by the RPC node.
