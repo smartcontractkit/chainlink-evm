@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strconv"
 	"time"
@@ -66,6 +67,7 @@ type Metrics interface {
 // txmMetrics is the default metrics recorder for the TXMv2 transaction lifecycle.
 type txmMetrics struct {
 	metrics.Labeler
+	lggr                 logger.Logger
 	chainID              *big.Int
 	numBroadcastedTxs    metric.Int64Counter
 	numConfirmedTxs      metric.Int64Counter
@@ -124,6 +126,7 @@ func NewTxmMetrics(lggr logger.Logger, chainID *big.Int) Metrics {
 	}
 
 	return &txmMetrics{
+		lggr:                 lggr,
 		chainID:              chainID,
 		Labeler:              metrics.NewLabeler().With("chainID", chainID.String()),
 		numBroadcastedTxs:    numBroadcastedTxs,
@@ -212,6 +215,10 @@ func (m *txmMetrics) RecordTimeUntilTxConfirmed(ctx context.Context, duration fl
 
 func (m *txmMetrics) SetRPCNonce(ctx context.Context, address common.Address, nonce uint64) {
 	promRPCNonce.WithLabelValues(m.chainID.String(), address.String()).Set(float64(nonce))
+	if nonce > math.MaxInt64 {
+		m.lggr.Warnw("RPC nonce exceeds Beholder gauge range; skipping sample", "chainID", m.chainID.String(), "address", address.String(), "nonce", nonce)
+		return
+	}
 	m.rpcNonce.Record(ctx, int64(nonce), metric.WithAttributes(
 		attribute.String("address", address.String()),
 		attribute.String("chainID", m.chainID.String())),
