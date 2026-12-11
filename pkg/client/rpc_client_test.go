@@ -1446,7 +1446,7 @@ func TestRPCClient_ClientVersion(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ctx := tests.Context(t)
+			ctx := t.Context()
 
 			var mu sync.Mutex
 			var calls []string
