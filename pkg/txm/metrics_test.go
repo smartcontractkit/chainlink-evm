@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -241,15 +242,32 @@ func TestReachedMaxAttempts(t *testing.T) {
 	ctx := t.Context()
 
 	expectedChain := testutils.FixtureChainID
+	address := testutils.NewAddress()
+	otherAddress := testutils.NewAddress()
 	txmMetrics := NewTxmMetrics(logger.Test(t), expectedChain)
 
-	txmMetrics.ReachedMaxAttempts(ctx, true)
-	value := testutil.ToFloat64(promReachedMaxAttempts.WithLabelValues(testutils.FixtureChainID.String()))
+	txmMetrics.ReachedMaxAttempts(ctx, true, address)
+	value := testutil.ToFloat64(promReachedMaxAttempts.WithLabelValues(expectedChain.String(), address.String()))
 	require.InEpsilon(t, float64(1), value, 0.00001)
 
-	txmMetrics.ReachedMaxAttempts(ctx, false)
-	value = testutil.ToFloat64(promReachedMaxAttempts.WithLabelValues(testutils.FixtureChainID.String()))
+	// Another address must not overwrite the series of the first one.
+	txmMetrics.ReachedMaxAttempts(ctx, false, otherAddress)
+	value = testutil.ToFloat64(promReachedMaxAttempts.WithLabelValues(expectedChain.String(), address.String()))
+	require.InEpsilon(t, float64(1), value, 0.00001)
+
+	txmMetrics.ReachedMaxAttempts(ctx, false, address)
+	value = testutil.ToFloat64(promReachedMaxAttempts.WithLabelValues(expectedChain.String(), address.String()))
 	require.InDelta(t, float64(0), value, 0.00001)
+}
+
+func TestRecordTimeUntilTxConfirmed(t *testing.T) {
+	ctx := t.Context()
+	chainID := testutils.FixtureChainID
+	address := testutils.NewAddress()
+	m := NewTxmMetrics(logger.Test(t), chainID)
+
+	m.RecordTimeUntilTxConfirmed(ctx, 3, address)
+	assert.Equal(t, 1, testutil.CollectAndCount(promTimeUntilTxConfirmed.WithLabelValues(chainID.String(), address.String()).(prometheus.Collector)))
 }
 
 func TestSetRPCNonce(t *testing.T) {
@@ -276,11 +294,11 @@ func TestNoopTxmMetrics(t *testing.T) {
 
 	assert.NotPanics(t, func() {
 		m.IncrementLifecycleFailure(ctx, StageBroadcast)
-		m.IncrementNumBroadcastedTxs(ctx)
-		m.IncrementNumConfirmedTxs(ctx, 1)
-		m.IncrementNumNonceGaps(ctx)
-		m.ReachedMaxAttempts(ctx, true)
-		m.RecordTimeUntilTxConfirmed(ctx, 1)
+		m.IncrementNumBroadcastedTxs(ctx, address)
+		m.IncrementNumConfirmedTxs(ctx, 1, address)
+		m.IncrementNumNonceGaps(ctx, address)
+		m.ReachedMaxAttempts(ctx, true, address)
+		m.RecordTimeUntilTxConfirmed(ctx, 1, address)
 		m.SetRPCNonce(ctx, address, nonce)
 	})
 	assert.NoError(t, m.EmitTxMessage(ctx, common.Hash{}, address, &types.Transaction{Nonce: &nonce}, 0))

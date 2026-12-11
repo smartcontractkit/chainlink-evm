@@ -365,7 +365,7 @@ func (t *Txm) sendTransactionWithError(ctx context.Context, tx *types.Transactio
 		}
 	}
 
-	t.metrics.IncrementNumBroadcastedTxs(ctx)
+	t.metrics.IncrementNumBroadcastedTxs(ctx, fromAddress)
 	if err = t.metrics.EmitTxMessage(ctx, attempt.Hash, fromAddress, tx, attempt.GasLimit); err != nil {
 		t.lggr.Errorw("Beholder error emitting tx message", "err", err)
 	}
@@ -386,7 +386,7 @@ func (t *Txm) BackfillTransactions(ctx context.Context, address common.Address) 
 		return err
 	}
 	if len(confirmedTransactions) > 0 || len(unconfirmedTransactionIDs) > 0 {
-		t.metrics.IncrementNumConfirmedTxs(ctx, len(confirmedTransactions))
+		t.metrics.IncrementNumConfirmedTxs(ctx, len(confirmedTransactions), address)
 		confirmedTransactionIDs := t.extractMetrics(ctx, confirmedTransactions)
 		t.lggr.Infof("Confirmed transaction IDs: %v . Re-orged transaction IDs: %v", confirmedTransactionIDs, unconfirmedTransactionIDs)
 	}
@@ -397,13 +397,13 @@ func (t *Txm) BackfillTransactions(ctx context.Context, address common.Address) 
 	}
 	if unconfirmedCount == 0 {
 		t.lggr.Debugf("All transactions confirmed for address: %v", address)
-		t.metrics.ReachedMaxAttempts(ctx, false)
+		t.metrics.ReachedMaxAttempts(ctx, false, address)
 		return nil
 	}
 
 	if tx == nil || *tx.Nonce != latestNonce {
 		t.lggr.Warnf("Nonce gap at nonce: %d - address: %v. Creating a new transaction", latestNonce, address)
-		t.metrics.IncrementNumNonceGaps(ctx)
+		t.metrics.IncrementNumNonceGaps(ctx, address)
 		return t.createAndSendEmptyTx(ctx, latestNonce, address)
 	} else { //nolint:revive //easier to read
 		if !tx.IsPurgeable && t.stuckTxDetector != nil {
@@ -423,13 +423,13 @@ func (t *Txm) BackfillTransactions(ctx context.Context, address common.Address) 
 		}
 
 		if tx.AttemptCount >= maxAttemptsThreshold {
-			t.metrics.ReachedMaxAttempts(ctx, true)
+			t.metrics.ReachedMaxAttempts(ctx, true, address)
 			t.lggr.Warnf("Reached max attempts threshold for txID: %d. TXM will broadcast more attempts but if this"+
 				" error persists, it means the transaction won't likely be confirmed and there is an issue with the transaction."+
 				"Look for any error messages from previous broadcasted attempts that may indicate why this happened, i.e. wallet is out of funds. Tx: %v", tx.ID,
 				tx.PrintWithAttempts())
 		} else {
-			t.metrics.ReachedMaxAttempts(ctx, false)
+			t.metrics.ReachedMaxAttempts(ctx, false, address)
 		}
 
 		// Rebroadcast if at least one of the following conditions is met:
@@ -459,7 +459,7 @@ func (t *Txm) extractMetrics(ctx context.Context, txs []*types.Transaction) []ui
 	for _, tx := range txs {
 		confirmedTxIDs = append(confirmedTxIDs, tx.ID)
 		if tx.InitialBroadcastAt != nil {
-			t.metrics.RecordTimeUntilTxConfirmed(ctx, float64(time.Since(*tx.InitialBroadcastAt)))
+			t.metrics.RecordTimeUntilTxConfirmed(ctx, time.Since(*tx.InitialBroadcastAt).Seconds(), tx.FromAddress)
 		}
 		t.lggr.Infow("Confirmed transaction", "txID", tx.ID, "transactionLifecycleID", tx.GetTransactionLifecycleID(t.lggr))
 	}

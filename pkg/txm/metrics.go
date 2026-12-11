@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strconv"
 	"time"
@@ -26,23 +27,25 @@ var (
 	promNumBroadcastedTxs = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "txm_num_broadcasted_transactions",
 		Help: "Total number of successful broadcasted transactions.",
-	}, []string{"chainID"})
+	}, []string{"chainID", "address"})
 	promNumConfirmedTxs = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "txm_num_confirmed_transactions",
 		Help: "Total number of confirmed transactions. Note that this can happen multiple times per transaction in the case of re-orgs or when filling the nonce for untracked transactions.",
-	}, []string{"chainID"})
+	}, []string{"chainID", "address"})
 	promNumNonceGaps = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "txm_num_nonce_gaps",
 		Help: "Total number of nonce gaps created that the transaction manager had to fill.",
-	}, []string{"chainID"})
+	}, []string{"chainID", "address"})
 	promReachedMaxAttempts = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "txm_reached_max_attempts",
 		Help: "A gauge that is treated as boolean; 1 if the condition is true, 0 otherwise. Controls whether the TXM has reached max attempts threshold or not.",
-	}, []string{"chainID"})
-	promTimeUntilTxConfirmed = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name: "txm_time_until_tx_confirmed",
-		Help: "The amount of time elapsed from a transaction being broadcast to being included in a block.",
-	}, []string{"chainID"})
+	}, []string{"chainID", "address"})
+	timeUntilTxConfirmedBuckets = []float64{0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800}
+	promTimeUntilTxConfirmed    = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "txm_time_until_tx_confirmed",
+		Help:    "Time in seconds from initial broadcast until TXM observes confirmation.",
+		Buckets: timeUntilTxConfirmedBuckets,
+	}, []string{"chainID", "address"})
 	promRPCNonce = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "txm_rpc_nonce",
 		Help: "The latest confirmed nonce reported by the RPC node for a given address.",
@@ -52,11 +55,11 @@ var (
 // Metrics is the metrics contract for the TXMv2 transaction lifecycle.
 type Metrics interface {
 	IncrementLifecycleFailure(context.Context, LifecycleFailureStage)
-	IncrementNumBroadcastedTxs(context.Context)
-	IncrementNumConfirmedTxs(context.Context, int)
-	IncrementNumNonceGaps(context.Context)
-	ReachedMaxAttempts(context.Context, bool)
-	RecordTimeUntilTxConfirmed(context.Context, float64)
+	IncrementNumBroadcastedTxs(context.Context, common.Address)
+	IncrementNumConfirmedTxs(context.Context, int, common.Address)
+	IncrementNumNonceGaps(context.Context, common.Address)
+	ReachedMaxAttempts(context.Context, bool, common.Address)
+	RecordTimeUntilTxConfirmed(context.Context, float64, common.Address)
 	SetRPCNonce(context.Context, common.Address, uint64)
 	EmitTxMessage(context.Context, common.Hash, common.Address, *types.Transaction, uint64) error
 }
@@ -64,6 +67,7 @@ type Metrics interface {
 // txmMetrics is the default metrics recorder for the TXMv2 transaction lifecycle.
 type txmMetrics struct {
 	metrics.Labeler
+	lggr                 logger.Logger
 	chainID              *big.Int
 	numBroadcastedTxs    metric.Int64Counter
 	numConfirmedTxs      metric.Int64Counter
@@ -91,7 +95,10 @@ func NewTxmMetrics(lggr logger.Logger, chainID *big.Int) Metrics {
 		initErr = errors.Join(initErr, fmt.Errorf("txm_num_nonce_gaps: %w", err))
 	}
 
-	timeUntilTxConfirmed, err := beholder.GetMeter().Float64Histogram("txm_time_until_tx_confirmed")
+	timeUntilTxConfirmed, err := beholder.GetMeter().Float64Histogram(
+		"txm_time_until_tx_confirmed",
+		metric.WithExplicitBucketBoundaries(timeUntilTxConfirmedBuckets...),
+	)
 	if err != nil {
 		initErr = errors.Join(initErr, fmt.Errorf("txm_time_until_tx_confirmed: %w", err))
 	}
@@ -119,6 +126,7 @@ func NewTxmMetrics(lggr logger.Logger, chainID *big.Int) Metrics {
 	}
 
 	return &txmMetrics{
+		lggr:                 lggr,
 		chainID:              chainID,
 		Labeler:              metrics.NewLabeler().With("chainID", chainID.String()),
 		numBroadcastedTxs:    numBroadcastedTxs,
@@ -160,38 +168,61 @@ func (m *txmMetrics) IncrementLifecycleFailure(ctx context.Context, stage Lifecy
 	)
 }
 
-func (m *txmMetrics) IncrementNumBroadcastedTxs(ctx context.Context) {
-	promNumBroadcastedTxs.WithLabelValues(m.chainID.String()).Add(float64(1))
-	m.numBroadcastedTxs.Add(ctx, 1)
+func (m *txmMetrics) IncrementNumBroadcastedTxs(ctx context.Context, address common.Address) {
+	promNumBroadcastedTxs.WithLabelValues(m.chainID.String(), address.String()).Add(float64(1))
+	m.numBroadcastedTxs.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("address", address.String()),
+		attribute.String("chainID", m.chainID.String())),
+	)
 }
 
-func (m *txmMetrics) IncrementNumConfirmedTxs(ctx context.Context, confirmedTransactions int) {
-	promNumConfirmedTxs.WithLabelValues(m.chainID.String()).Add(float64(confirmedTransactions))
-	m.numConfirmedTxs.Add(ctx, int64(confirmedTransactions))
+func (m *txmMetrics) IncrementNumConfirmedTxs(ctx context.Context, confirmedTransactions int, address common.Address) {
+	promNumConfirmedTxs.WithLabelValues(m.chainID.String(), address.String()).Add(float64(confirmedTransactions))
+	m.numConfirmedTxs.Add(ctx, int64(confirmedTransactions), metric.WithAttributes(
+		attribute.String("address", address.String()),
+		attribute.String("chainID", m.chainID.String())),
+	)
 }
 
-func (m *txmMetrics) IncrementNumNonceGaps(ctx context.Context) {
-	promNumNonceGaps.WithLabelValues(m.chainID.String()).Add(float64(1))
-	m.numNonceGaps.Add(ctx, 1)
+func (m *txmMetrics) IncrementNumNonceGaps(ctx context.Context, address common.Address) {
+	promNumNonceGaps.WithLabelValues(m.chainID.String(), address.String()).Add(float64(1))
+	m.numNonceGaps.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("address", address.String()),
+		attribute.String("chainID", m.chainID.String())),
+	)
 }
 
-func (m *txmMetrics) ReachedMaxAttempts(ctx context.Context, reached bool) {
+func (m *txmMetrics) ReachedMaxAttempts(ctx context.Context, reached bool, address common.Address) {
 	var value float64
 	if reached {
 		value = 1
 	}
-	promReachedMaxAttempts.WithLabelValues(m.chainID.String()).Set(value)
-	m.reachedMaxAttempts.Record(ctx, int64(value))
+	promReachedMaxAttempts.WithLabelValues(m.chainID.String(), address.String()).Set(value)
+	m.reachedMaxAttempts.Record(ctx, int64(value), metric.WithAttributes(
+		attribute.String("address", address.String()),
+		attribute.String("chainID", m.chainID.String())),
+	)
 }
 
-func (m *txmMetrics) RecordTimeUntilTxConfirmed(ctx context.Context, duration float64) {
-	promTimeUntilTxConfirmed.WithLabelValues(m.chainID.String()).Observe(duration)
-	m.timeUntilTxConfirmed.Record(ctx, duration)
+// RecordTimeUntilTxConfirmed records the broadcast-to-inclusion time in seconds.
+func (m *txmMetrics) RecordTimeUntilTxConfirmed(ctx context.Context, duration float64, address common.Address) {
+	promTimeUntilTxConfirmed.WithLabelValues(m.chainID.String(), address.String()).Observe(duration)
+	m.timeUntilTxConfirmed.Record(ctx, duration, metric.WithAttributes(
+		attribute.String("address", address.String()),
+		attribute.String("chainID", m.chainID.String())),
+	)
 }
 
 func (m *txmMetrics) SetRPCNonce(ctx context.Context, address common.Address, nonce uint64) {
 	promRPCNonce.WithLabelValues(m.chainID.String(), address.String()).Set(float64(nonce))
-	m.rpcNonce.Record(ctx, int64(nonce))
+	if nonce > math.MaxInt64 {
+		m.lggr.Warnw("RPC nonce exceeds Beholder gauge range; skipping sample", "chainID", m.chainID.String(), "address", address.String(), "nonce", nonce)
+		return
+	}
+	m.rpcNonce.Record(ctx, int64(nonce), metric.WithAttributes(
+		attribute.String("address", address.String()),
+		attribute.String("chainID", m.chainID.String())),
+	)
 }
 
 func (m *txmMetrics) EmitTxMessage(ctx context.Context, txHash common.Hash, fromAddress common.Address, tx *types.Transaction, gasLimit uint64) error {
@@ -256,15 +287,15 @@ type noopTxmMetrics struct{}
 
 func (noopTxmMetrics) IncrementLifecycleFailure(context.Context, LifecycleFailureStage) {}
 
-func (noopTxmMetrics) IncrementNumBroadcastedTxs(context.Context) {}
+func (noopTxmMetrics) IncrementNumBroadcastedTxs(context.Context, common.Address) {}
 
-func (noopTxmMetrics) IncrementNumConfirmedTxs(context.Context, int) {}
+func (noopTxmMetrics) IncrementNumConfirmedTxs(context.Context, int, common.Address) {}
 
-func (noopTxmMetrics) IncrementNumNonceGaps(context.Context) {}
+func (noopTxmMetrics) IncrementNumNonceGaps(context.Context, common.Address) {}
 
-func (noopTxmMetrics) ReachedMaxAttempts(context.Context, bool) {}
+func (noopTxmMetrics) ReachedMaxAttempts(context.Context, bool, common.Address) {}
 
-func (noopTxmMetrics) RecordTimeUntilTxConfirmed(context.Context, float64) {}
+func (noopTxmMetrics) RecordTimeUntilTxConfirmed(context.Context, float64, common.Address) {}
 
 func (noopTxmMetrics) SetRPCNonce(context.Context, common.Address, uint64) {}
 
