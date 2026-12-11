@@ -28,6 +28,7 @@ const (
 	ChainRootstock       ChainType = "rootstock"
 	ChainPharos          ChainType = "pharos"
 	ChainJovay		     ChainType = "jovay"
+	ChainKaia            ChainType = "kaia"
 )
 
 // IsL2 returns true if this chain is a Layer 2 chain. Notably:
@@ -45,7 +46,7 @@ func (c ChainType) IsL2() bool {
 
 func (c ChainType) IsValid() bool {
 	switch c {
-	case "", ChainArbitrum, ChainAstar, ChainCelo, ChainGnosis, ChainHedera, ChainKroma, ChainMantle, ChainMetis, ChainOptimismBedrock, ChainSei, ChainScroll, ChainWeMix, ChainXLayer, ChainZkEvm, ChainZkSync, ChainZircuit, ChainTron, ChainRootstock, ChainPharos, ChainJovay:
+	case "", ChainArbitrum, ChainAstar, ChainCelo, ChainGnosis, ChainHedera, ChainKroma, ChainMantle, ChainMetis, ChainOptimismBedrock, ChainSei, ChainScroll, ChainWeMix, ChainXLayer, ChainZkEvm, ChainZkSync, ChainZircuit, ChainTron, ChainRootstock, ChainPharos, ChainJovay, ChainKaia:
 		return true
 	}
 	return false
@@ -93,6 +94,8 @@ func FromSlug(slug string) ChainType {
 		return ChainPharos
 	case "jovay":
 		return ChainJovay
+	case "kaia":
+		return ChainKaia
 	default:
 		return ChainType(slug)
 	}
@@ -165,4 +168,5 @@ var ErrInvalid = fmt.Errorf("must be one of %s or omitted", strings.Join([]strin
 	string(ChainRootstock),
 	string(ChainPharos),
 	string(ChainJovay),
+	string(ChainKaia),
 }, ", "))
