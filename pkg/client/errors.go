@@ -753,7 +753,18 @@ const (
 	jsonRPCInvalidParams = -32602 // Invalid method params. Returned by alchemy if the block range is too large or there are too many results to return. Also returned by hyperliquid for invalid block range or block range too large
 
 	jsonRPCQuicknodeTooManyResults = -32614 // Undocumented error code used by Quicknode for too many results error
+	// JSON-RPC 2.0 error code for a method that the RPC server does not have.
+	jsonRPCMethodNotFound = -32601
 )
+
+// isMethodNotFound returns true if err is a JSON-RPC "Method not found" error.
+func isMethodNotFound(err error) bool {
+	var rpcErr rpc.Error
+	if !pkgerrors.As(err, &rpcErr) {
+		return false
+	}
+	return rpcErr.ErrorCode() == jsonRPCMethodNotFound
+}
 
 // batchRPCResponseEnvelopeUnmarshal is the substring returned by go-ethereum's rpc
 // client when the HTTP body is a single JSON-RPC object (typically an error envelope)

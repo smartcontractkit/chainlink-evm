@@ -1,4 +1,5 @@
 ChainID = '1001'
+ChainType = 'kaia'
 FinalityDepth = 10
 MinIncomingConfirmations = 1
 NoNewHeadsThreshold = '30s'
