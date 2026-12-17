@@ -252,6 +252,7 @@ contract Verifier is IVerifier, ConfirmedOwner, ITypeAndVersion {
       mstore(add(p, 33), right)
       h := keccak256(p, 65)
     }
+    return h;
   }
 
   /// @notice Rebuilds the bundle root from a Merkle payload and returns the
