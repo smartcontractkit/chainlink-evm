@@ -203,11 +203,9 @@ func NewLLOProvider(
 		services.MultiStart{},
 	}
 
-	p.Service, p.eng = services.Config{
-		Name:  "LLOProvider",
-		Start: p.start,
-		Close: p.close,
-	}.NewServiceEngine(lggr)
+	p.Service, p.eng = services.NewEngine("LLOProvider", lggr)
+	p.eng.OnStart(p.start)
+	p.eng.OnClose(p.close)
 
 	return p, nil
 }
@@ -301,11 +299,9 @@ type mercuryConfigPollerWrapper struct {
 
 func newMercuryConfigPollerWrapper(lggr logger.Logger, cp *evmmercury.ConfigPoller, fromBlock uint64, runReplay bool) *mercuryConfigPollerWrapper {
 	w := &mercuryConfigPollerWrapper{cp, nil, nil, runReplay, fromBlock}
-	w.Service, w.eng = services.Config{
-		Name:  "LLOMercuryConfigWrapper",
-		Start: w.start,
-		Close: w.close,
-	}.NewServiceEngine(lggr)
+	w.Service, w.eng = services.NewEngine("LLOMercuryConfigWrapper", lggr)
+	w.eng.OnStart(w.start)
+	w.eng.OnClose(w.close)
 	return w
 }
 

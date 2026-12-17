@@ -60,10 +60,8 @@ func NewFwdMgr(ds sqlutil.DataSource, client evmclient.Client, logpoller evmlogp
 		logpoller:    logpoller,
 		sendersCache: make(map[common.Address][]common.Address),
 	}
-	fm.Service, fm.eng = services.Config{
-		Name:  "ForwarderManager",
-		Start: fm.start,
-	}.NewServiceEngine(lggr)
+	fm.Service, fm.eng = services.NewEngine("ForwarderManager", lggr)
+	fm.eng.OnStart(fm.start)
 	fm.logger = logger.Sugared(fm.eng)
 	return &fm
 }
