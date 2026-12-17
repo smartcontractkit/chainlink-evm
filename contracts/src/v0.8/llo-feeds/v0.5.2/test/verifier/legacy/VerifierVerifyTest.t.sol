@@ -7,7 +7,7 @@ import {VerifierProxy} from "../../../../v0.5.1/VerifierProxy.sol";
 import {Verifier} from "../../../Verifier.sol";
 import {BaseTestWithConfiguredVerifierAndFeeManager} from "./BaseVerifierTest.t.sol";
 
-contract VerifierVerifyTestV051 is BaseTestWithConfiguredVerifierAndFeeManager {
+contract VerifierVerifyTestV052 is BaseTestWithConfiguredVerifierAndFeeManager {
   bytes32[3] internal s_reportContext;
 
   event ReportVerified(bytes32 indexed feedId, address requester);
@@ -56,7 +56,7 @@ contract VerifierVerifyTestV051 is BaseTestWithConfiguredVerifierAndFeeManager {
   }
 }
 
-contract VerifierProxyVerifyTestV051 is VerifierVerifyTestV051 {
+contract VerifierProxyVerifyTestV052 is VerifierVerifyTestV052 {
   function test_revertsIfNoVerifierConfigured() public {
     s_reportContext[0] = bytes32("corrupt-digest");
     bytes memory signedReport =
@@ -74,9 +74,9 @@ contract VerifierProxyVerifyTestV051 is VerifierVerifyTestV051 {
   }
 }
 
-contract VerifierProxyAccessControlledVerificationTestV051 is VerifierVerifyTestV051 {
+contract VerifierProxyAccessControlledVerificationTestV052 is VerifierVerifyTestV052 {
   function setUp() public override {
-    VerifierVerifyTestV051.setUp();
+    VerifierVerifyTestV052.setUp();
     AccessControllerInterface accessController = AccessControllerInterface(ACCESS_CONTROLLER_ADDRESS);
 
     s_verifierProxy.setAccessController(accessController);
@@ -112,7 +112,7 @@ contract VerifierProxyAccessControlledVerificationTestV051 is VerifierVerifyTest
   }
 }
 
-contract VerifierVerifySingleConfigDigestTestV051 is VerifierVerifyTestV051 {
+contract VerifierVerifySingleConfigDigestTestV052 is VerifierVerifyTestV052 {
   function test_revertsIfVerifiedByNonProxy() public {
     bytes memory signedReport =
       _generateV1EncodedBlob(s_testReportOne, s_reportContext, _getSigners(FAULT_TOLERANCE + 1));
@@ -203,14 +203,14 @@ contract VerifierVerifySingleConfigDigestTestV051 is VerifierVerifyTestV051 {
   }
 }
 
-contract VerifierVerifyMultipleConfigDigestTestV051 is VerifierVerifyTestV051 {
+contract VerifierVerifyMultipleConfigDigestTestV052 is VerifierVerifyTestV052 {
   bytes32 internal s_oldConfigDigest;
   bytes32 internal s_newConfigDigest;
 
   uint8 internal constant FAULT_TOLERANCE_TWO = 5;
 
   function setUp() public override {
-    VerifierVerifyTestV051.setUp();
+    VerifierVerifyTestV052.setUp();
     s_oldConfigDigest = v1ConfigDigest;
 
     s_newConfigDigest = _configDigestFromConfigData(

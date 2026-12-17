@@ -5,7 +5,7 @@ import {AccessControllerInterface} from "../../../../../shared/interfaces/Access
 import {VerifierProxy} from "../../../../v0.5.1/VerifierProxy.sol";
 import {BaseTest} from "./BaseVerifierTest.t.sol";
 
-contract VerifierProxyConstructorTestV051 is BaseTest {
+contract VerifierProxyConstructorTestV052 is BaseTest {
   function test_correctlySetsTheOwner() public {
     VerifierProxy proxy = new VerifierProxy(AccessControllerInterface(address(0)));
     assertEq(proxy.owner(), ADMIN);

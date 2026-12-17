@@ -5,7 +5,7 @@ import {FeeManager} from "../../../../v0.5.1/FeeManager.sol";
 import {VerifierProxy} from "../../../../v0.5.1/VerifierProxy.sol";
 import {BaseTestWithConfiguredVerifierAndFeeManager} from "./BaseVerifierTest.t.sol";
 
-contract VerifierProxyInitializeVerifierTestV051 is BaseTestWithConfiguredVerifierAndFeeManager {
+contract VerifierProxyInitializeVerifierTestV052 is BaseTestWithConfiguredVerifierAndFeeManager {
   function test_setFeeManagerZeroAddress() public {
     vm.expectRevert(abi.encodeWithSelector(VerifierProxy.ZeroAddress.selector));
     s_verifierProxy.setFeeManager(FeeManager(address(0)));

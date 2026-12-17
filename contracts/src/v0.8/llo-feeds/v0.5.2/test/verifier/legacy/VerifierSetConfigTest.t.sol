@@ -6,7 +6,7 @@ import {MockConfigurator} from "../../../../v0.5.1/test/mocks/MockConfigurator.s
 import {Verifier} from "../../../Verifier.sol";
 import {BaseTest, BaseTestWithMultipleConfiguredDigests} from "./BaseVerifierTest.t.sol";
 
-contract VerifierSetConfigTestV051 is BaseTest {
+contract VerifierSetConfigTestV052 is BaseTest {
   function setUp() public virtual override {
     BaseTest.setUp();
   }
@@ -165,7 +165,7 @@ contract VerifierSetConfigTestV051 is BaseTest {
   }
 }
 
-contract VerifierUpdateConfigTestV051 is BaseTest {
+contract VerifierUpdateConfigTestV052 is BaseTest {
   function setUp() public virtual override {
     BaseTest.setUp();
 
@@ -267,7 +267,7 @@ contract VerifierUpdateConfigTestV051 is BaseTest {
   }
 }
 
-contract VerifierSetConfigWhenThereAreMultipleDigestsTestV051 is BaseTestWithMultipleConfiguredDigests {
+contract VerifierSetConfigWhenThereAreMultipleDigestsTestV052 is BaseTestWithMultipleConfiguredDigests {
   function test_correctlyUpdatesTheDigestInTheProxy() public {
     Signer[] memory newSigners = _getSigners(15);
 

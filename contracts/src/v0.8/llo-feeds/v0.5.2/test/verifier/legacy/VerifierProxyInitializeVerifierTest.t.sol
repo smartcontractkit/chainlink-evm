@@ -4,7 +4,7 @@ pragma solidity 0.8.19;
 import {VerifierProxy} from "../../../../v0.5.1/VerifierProxy.sol";
 import {BaseTest} from "./BaseVerifierTest.t.sol";
 
-contract VerifierProxyInitializeVerifierTestV051 is BaseTest {
+contract VerifierProxyInitializeVerifierTestV052 is BaseTest {
   bytes32 latestDigest;
 
   function setUp() public override {

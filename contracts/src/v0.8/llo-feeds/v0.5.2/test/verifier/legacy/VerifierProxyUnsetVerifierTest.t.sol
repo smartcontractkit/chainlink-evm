@@ -4,7 +4,7 @@ pragma solidity 0.8.19;
 import {VerifierProxy} from "../../../../v0.5.1/VerifierProxy.sol";
 import {BaseTest, BaseTestWithConfiguredVerifierAndFeeManager} from "./BaseVerifierTest.t.sol";
 
-contract VerifierProxyUnsetVerifierTestV051 is BaseTest {
+contract VerifierProxyUnsetVerifierTestV052 is BaseTest {
   function test_revertsIfNotAdmin() public {
     vm.expectRevert("Only callable by owner");
 
@@ -18,7 +18,7 @@ contract VerifierProxyUnsetVerifierTestV051 is BaseTest {
   }
 }
 
-contract VerifierProxyUnsetVerifierWithPreviouslySetVerifierTestV051 is BaseTestWithConfiguredVerifierAndFeeManager {
+contract VerifierProxyUnsetVerifierWithPreviouslySetVerifierTestV052 is BaseTestWithConfiguredVerifierAndFeeManager {
   bytes32 internal s_configDigest;
 
   event VerifierUnset(bytes32 configDigest, address verifierAddr);

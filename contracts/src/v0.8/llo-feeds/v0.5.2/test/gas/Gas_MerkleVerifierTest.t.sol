@@ -40,6 +40,10 @@ contract Gas_MerkleVerifierTest is BaseMerkleVerifierTest {
     _measure("merkle leaves=5 f=1", this.buildMerklePayload(_digest("v0.5.2", 1), 2, 5, 0));
   }
 
+  function test_gas_merkle_64_f1() public {
+    _measure("merkle leaves=64 f=1", this.buildMerklePayload(_digest("v0.5.2", 1), 2, 64, 0));
+  }
+
   function test_gas_merkle_512_f1() public {
     _measure("merkle leaves=512 f=1", this.buildMerklePayload(_digest("v0.5.2", 1), 2, 512, 0));
   }
@@ -50,6 +54,10 @@ contract Gas_MerkleVerifierTest is BaseMerkleVerifierTest {
 
   function test_gas_merkle_16384_f1() public {
     _measure("merkle leaves=16384 f=1", this.buildMerklePayload(_digest("v0.5.2", 1), 2, 16_384, 0));
+  }
+
+  function test_gas_merkle_64_f5() public {
+    _measure("merkle leaves=64 f=5", this.buildMerklePayload(_digest("v0.5.2", 5), 6, 64, 0));
   }
 
   function test_gas_merkle_2000_f5() public {
@@ -72,6 +80,22 @@ contract Gas_MerkleVerifierTest is BaseMerkleVerifierTest {
       payloads[i] = this.buildMerklePayload(_digest("v0.5.2", 1), 2, BUNDLE_SIZE, i);
     }
     _measureBulk("bulk5 merkle leaves=2000 f=1", payloads);
+  }
+
+  function test_gas_bulk5_legacy_v052_f5() public {
+    bytes[] memory payloads = new bytes[](5);
+    for (uint256 i; i < payloads.length; ++i) {
+      payloads[i] = _legacyPayload(_digest("v0.5.2", 5), _report(i), 6);
+    }
+    _measureBulk("bulk5 legacy v0.5.2 f=5", payloads);
+  }
+
+  function test_gas_bulk5_merkle_64_f5() public {
+    bytes[] memory payloads = new bytes[](5);
+    for (uint32 i; i < payloads.length; ++i) {
+      payloads[i] = this.buildMerklePayload(_digest("v0.5.2", 5), 6, 64, i);
+    }
+    _measureBulk("bulk5 merkle leaves=64 f=5", payloads);
   }
 
   /// @dev External, and called through this, so the memory of the tree stays

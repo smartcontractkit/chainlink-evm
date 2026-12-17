@@ -3,7 +3,7 @@ pragma solidity 0.8.19;
 
 import {BaseTestWithConfiguredVerifierAndFeeManager} from "./BaseVerifierTest.t.sol";
 
-contract VerifierTestWithConfiguredVerifierAndFeeManagerV051 is BaseTestWithConfiguredVerifierAndFeeManager {
+contract VerifierTestWithConfiguredVerifierAndFeeManagerV052 is BaseTestWithConfiguredVerifierAndFeeManager {
   uint256 internal constant DEFAULT_LINK_MINT_QUANTITY = 100 ether;
   uint256 internal constant DEFAULT_NATIVE_MINT_QUANTITY = 100 ether;
 
@@ -20,7 +20,7 @@ contract VerifierTestWithConfiguredVerifierAndFeeManagerV051 is BaseTestWithConf
   }
 }
 
-contract VerifierTestBillingReportV051 is VerifierTestWithConfiguredVerifierAndFeeManagerV051 {
+contract VerifierTestBillingReportV052 is VerifierTestWithConfiguredVerifierAndFeeManagerV052 {
   function test_verifyWithLink() public {
     bytes memory signedReport = _generateV3EncodedBlob(
       _generateV3Report(), _generateReportContext(v3ConfigDigest), _getSigners(FAULT_TOLERANCE + 1)
@@ -69,7 +69,7 @@ contract VerifierTestBillingReportV051 is VerifierTestWithConfiguredVerifierAndF
   }
 }
 
-contract VerifierBulkVerifyBillingReportV051 is VerifierTestWithConfiguredVerifierAndFeeManagerV051 {
+contract VerifierBulkVerifyBillingReportV052 is VerifierTestWithConfiguredVerifierAndFeeManagerV052 {
   uint256 internal constant NUMBERS_OF_REPORTS = 5;
 
   function test_verifyWithBulkLink() public {

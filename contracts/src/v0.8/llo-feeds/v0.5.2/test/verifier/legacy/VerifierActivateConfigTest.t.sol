@@ -7,7 +7,7 @@ import {
   BaseTestWithMultipleConfiguredDigests
 } from "./BaseVerifierTest.t.sol";
 
-contract VerifierActivateConfigTestV051 is BaseTestWithConfiguredVerifierAndFeeManager {
+contract VerifierActivateConfigTestV052 is BaseTestWithConfiguredVerifierAndFeeManager {
   function test_revertsIfNotOwner() public {
     vm.expectRevert("Only callable by owner");
 
@@ -26,7 +26,7 @@ contract VerifierActivateConfigTestV051 is BaseTestWithConfiguredVerifierAndFeeM
   }
 }
 
-contract VerifierActivateConfigWithDeactivatedConfigTestV051 is BaseTestWithMultipleConfiguredDigests {
+contract VerifierActivateConfigWithDeactivatedConfigTestV052 is BaseTestWithMultipleConfiguredDigests {
   bytes32[3] internal s_reportContext;
 
   event ConfigActivated(bytes32 configDigest);
