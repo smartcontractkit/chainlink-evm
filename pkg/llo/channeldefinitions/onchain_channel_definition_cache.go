@@ -25,6 +25,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jpillora/backoff"
+	"github.com/klauspost/compress/zstd"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
@@ -42,7 +43,8 @@ import (
 const (
 	// MaxChannelDefinitionsFileSize is a sanity limit to avoid OOM for a
 	// maliciously large file. It should be much larger than any real expected
-	// channel definitions file.
+	// channel definitions file. It limits both the downloaded file and the
+	// decompressed JSON of a zstd compressed file.
 	MaxChannelDefinitionsFileSize = 25 * 1024 * 1024 // 25MB
 	// How often we query logpoller for new logs
 	defaultLogPollInterval = 1 * time.Second
@@ -134,7 +136,7 @@ var (
 		cdcCommonLabels,
 	)
 
-	// outcome is one of: success, invalid_url, http_error, sha_mismatch, decode_error, gave_up
+	// outcome is one of: success, invalid_url, http_error, sha_mismatch, decompress_error, decode_error, gave_up
 	channelDefinitionCacheFetches = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "llo",
 		Subsystem: "channeldefinitions",
@@ -755,19 +757,109 @@ func (c *channelDefinitionCache) countMergeReject(sourceLabel, reason string) {
 		WithLabelValues(c.donIDLabel, c.addrLabel, sourceLabel, reason).Inc()
 }
 
+// after reports whether trigger a comes from a later log than trigger b.
+func after(a, b channelsource.Trigger) bool {
+	if a.BlockNum != b.BlockNum {
+		return a.BlockNum > b.BlockNum
+	}
+	return a.LogIndex > b.LogIndex
+}
+
+// isStale reports whether the source already holds definitions from this trigger's log or a later one.
+// The caller must hold definitionsMu.
+func (c *channelDefinitionCache) isStale(trigger channelsource.Trigger) bool {
+	current, exists := c.definitions.Sources[trigger.Source]
+	return exists && !after(trigger, current.Trigger)
+}
+
+// sourceWorker fetches the definitions of a single source, one trigger at a time. A running fetch
+// attempt always completes, so its definitions still apply if a newer file turns out broken. Once
+// a newer trigger is waiting, a failed fetch is not retried. Of the triggers waiting only the
+// newest is kept: each source file holds the full set of that source, so the older ones are not needed.
+type sourceWorker struct {
+	mu      sync.Mutex
+	pending *channelsource.Trigger
+	running *channelsource.Trigger
+	wake    chan struct{}
+	// newer signals the running fetch that a newer trigger is waiting.
+	newer chan struct{}
+}
+
+func newSourceWorker() *sourceWorker {
+	return &sourceWorker{wake: make(chan struct{}, 1), newer: make(chan struct{}, 1)}
+}
+
+// submit queues the trigger unless the worker already runs or queues the same or a later log.
+// A newer trigger replaces the queued one.
+func (w *sourceWorker) submit(trigger channelsource.Trigger) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.running != nil && !after(trigger, *w.running) {
+		return
+	}
+	if w.pending != nil && !after(trigger, *w.pending) {
+		return
+	}
+	w.pending = &trigger
+	signal(w.wake)
+	if w.running != nil {
+		signal(w.newer)
+	}
+}
+
+// signal sends on a channel with a buffer of one without blocking.
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+// next moves the queued trigger to running and returns it.
+func (w *sourceWorker) next() (channelsource.Trigger, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.pending == nil {
+		return channelsource.Trigger{}, false
+	}
+	trigger := *w.pending
+	w.pending = nil
+	w.running = &trigger
+	// Drop a signal meant for the previous fetch, as the trigger it announced is the one now running.
+	select {
+	case <-w.newer:
+	default:
+	}
+	return trigger, true
+}
+
+func (w *sourceWorker) done() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.running = nil
+}
+
 // fetchLatestLoop is an asynchronous goroutine that receives fetch triggers from the poll chain
-// loop via a channel. It coordinates fetching channel definitions from URLs, verifying SHA hashes,
-// and storing them in c.definitions.Sources (the source definitions map).
-// It spawns a separate goroutine (fetchLoop) for each trigger.
+// loop via a channel and hands each to the worker of its source. Sources fetch concurrently, so a
+// slow or failing URL of one source does not delay the others. Within a source, fetches run one at
+// a time and only the newest waiting trigger is kept.
 func (c *channelDefinitionCache) fetchLatestLoop() {
 	defer c.wg.Done()
 
-	var trigger channelsource.Trigger
+	workers := make(map[uint32]*sourceWorker)
 	for {
 		select {
-		case trigger = <-c.fetchTriggerCh:
-			c.wg.Add(1)
-			go c.fetchLoop(trigger)
+		case trigger := <-c.fetchTriggerCh:
+			w, ok := workers[trigger.Source]
+			if !ok {
+				w = newSourceWorker()
+				workers[trigger.Source] = w
+				c.wg.Add(1)
+				go c.runSourceWorker(w)
+			}
+			// readLogs scans from the last processed block inclusive, so the latest log is read
+			// again on every poll. The worker drops it while it runs or queues that log.
+			w.submit(trigger)
 
 		case <-c.chStop:
 			return
@@ -775,26 +867,44 @@ func (c *channelDefinitionCache) fetchLatestLoop() {
 	}
 }
 
-// fetchLoop is a retry goroutine spawned when an initial fetch attempt fails in fetchLatestLoop.
-// It uses exponential backoff to retry fetching channel definitions until either the fetch succeeds,
-// fetchRetryTimeout is reached or the cache is stopped (context cache shutdown).
-// This isolates retry logic from the main fetch loop, allowing it to continue processing new triggers
-// while retries occur in the background.
-func (c *channelDefinitionCache) fetchLoop(trigger channelsource.Trigger) {
+// runSourceWorker runs the queued triggers of a source until the cache is stopped.
+func (c *channelDefinitionCache) runSourceWorker(w *sourceWorker) {
 	defer c.wg.Done()
-	var err error
-	b := newHTTPFetchBackoff()
 
-	ctx, cancel := c.chStop.CtxWithTimeout(fetchRetryTimeout)
+	ctx, cancel := c.chStop.NewCtx()
 	defer cancel()
 
-	if err = c.fetchAndSetChannelDefinitions(ctx, trigger); err == nil {
-		return
-	}
-	c.lggr.Warnw("Error while fetching channel definitions", "donID",
-		c.donID, "err", err, "source", trigger.Source, "attempt", b.Attempt())
-
 	for {
+		select {
+		case <-c.chStop:
+			return
+		case <-w.wake:
+		}
+		for {
+			trigger, ok := w.next()
+			if !ok {
+				break
+			}
+			c.fetchLoop(ctx, trigger, w.newer)
+			w.done()
+		}
+	}
+}
+
+// fetchLoop fetches the definitions of a trigger and retries with exponential backoff until the
+// fetch succeeds, fetchRetryTimeout is reached, a newer trigger of the same source is waiting or
+// the cache is stopped. A signal on newer does not interrupt a running attempt.
+func (c *channelDefinitionCache) fetchLoop(ctx context.Context, trigger channelsource.Trigger, newer <-chan struct{}) {
+	b := newHTTPFetchBackoff()
+
+	ctx, cancel := context.WithTimeout(ctx, fetchRetryTimeout)
+	defer cancel()
+
+	err := c.fetchAndSetChannelDefinitions(ctx, trigger)
+	for err != nil {
+		c.lggr.Warnw("Error while fetching channel definitions", "donID",
+			c.donID, "err", err, "source", trigger.Source, "attempt", b.Attempt())
+
 		select {
 		case <-ctx.Done():
 			// Retries exhausted by fetchRetryTimeout or cache shutdown; the definitions for this
@@ -803,13 +913,12 @@ func (c *channelDefinitionCache) fetchLoop(trigger channelsource.Trigger) {
 				WithLabelValues(c.donIDLabel, c.addrLabel,
 					strconv.FormatUint(uint64(trigger.Source), 10), "gave_up").Inc()
 			return
-		case <-time.After(b.Duration()):
-			if err := c.fetchAndSetChannelDefinitions(ctx, trigger); err != nil {
-				c.lggr.Warnw("Error while fetching channel definitions", "donID",
-					c.donID, "err", err, "source", trigger.Source, "attempt", b.Attempt())
-				continue
-			}
+		case <-newer:
+			c.lggr.Infow("Skipping channel definitions fetch retries, a newer trigger is waiting",
+				"source", trigger.Source, "blockNum", trigger.BlockNum, "logIndex", trigger.LogIndex)
 			return
+		case <-time.After(b.Duration()):
+			err = c.fetchAndSetChannelDefinitions(ctx, trigger)
 		}
 	}
 }
@@ -825,6 +934,15 @@ func (c *channelDefinitionCache) fetchLoop(trigger channelsource.Trigger) {
 // checks occur during merging in Definitions(), where violations are handled by logging warnings
 // and stopping processing for that source, not by returning errors.
 func (c *channelDefinitionCache) fetchAndSetChannelDefinitions(ctx context.Context, trigger channelsource.Trigger) error {
+	// Skip the download for a log already applied. Repeat the check after the fetch, as a later
+	// trigger for the same source may have been applied meanwhile.
+	c.definitionsMu.RLock()
+	stale := c.isStale(trigger)
+	c.definitionsMu.RUnlock()
+	if stale {
+		return nil
+	}
+
 	defs, err := c.fetchChannelDefinitions(ctx, trigger)
 	if err != nil {
 		return fmt.Errorf("failed to fetch channel definitions: %w", err)
@@ -832,16 +950,8 @@ func (c *channelDefinitionCache) fetchAndSetChannelDefinitions(ctx context.Conte
 
 	c.definitionsMu.Lock()
 	defer c.definitionsMu.Unlock()
-	if sourceDef, exists := c.definitions.Sources[trigger.Source]; exists {
-		switch {
-		// don't process a trigger with an earlier block number
-		case trigger.BlockNum < sourceDef.Trigger.BlockNum:
-			return nil
-
-		// don't process a trigger with the same block number and an earlier log index
-		case trigger.BlockNum == sourceDef.Trigger.BlockNum && trigger.LogIndex <= sourceDef.Trigger.LogIndex:
-			return nil
-		}
+	if c.isStale(trigger) {
+		return nil
 	}
 
 	c.definitions.Sources[trigger.Source] = channelsource.SourceDefinition{
@@ -945,9 +1055,11 @@ func (c *channelDefinitionCache) fetchChannelDefinitions(ctx context.Context, tr
 	}
 
 	outcome = "decode_error"
-	var cd llotypes.ChannelDefinitions
-	decoder := json.NewDecoder(&buf)
-	if err := decoder.Decode(&cd); err != nil {
+	cd, err := decodeChannelDefinitions(buf.Bytes(), c.httpLimit)
+	if err != nil {
+		if errors.Is(err, errDecompress) {
+			outcome = "decompress_error"
+		}
 		return nil, fmt.Errorf("failed to decode channel definitions JSON from %s: %w", trigger.URL, err)
 	}
 
@@ -958,6 +1070,60 @@ func (c *channelDefinitionCache) fetchChannelDefinitions(ctx context.Context, tr
 	}
 
 	outcome = "success"
+	return cd, nil
+}
+
+// zstdMagic is the magic number that starts a zstd frame. A JSON document cannot start with
+// these bytes, so they tell a compressed file from a plain one.
+var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// errDecompress marks a failure to decompress a zstd compressed channel definitions file.
+var errDecompress = errors.New("failed to decompress zstd channel definitions")
+
+// readErrRecorder keeps the first error returned by the underlying reader, so that a
+// decompression failure can be told apart from invalid JSON.
+type readErrRecorder struct {
+	r   io.Reader
+	err error
+}
+
+func (r *readErrRecorder) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && err != io.EOF && r.err == nil {
+		r.err = err
+	}
+	return n, err
+}
+
+// decodeChannelDefinitions decodes a verified channel definitions file, either plain JSON or zstd
+// compressed JSON. The file is decompressed while decoding and its decompressed size is limited
+// to limit bytes, so a small file cannot expand without bound.
+func decodeChannelDefinitions(data []byte, limit int64) (llotypes.ChannelDefinitions, error) {
+	var r io.Reader = bytes.NewReader(data)
+	var src *readErrRecorder
+
+	if bytes.HasPrefix(data, zstdMagic) {
+		dec, err := zstd.NewReader(r,
+			zstd.WithDecoderConcurrency(1),
+			// Limits the window size, and with it the decoder memory, for streaming decodes.
+			//nolint:gosec // disable G115: limit is a positive constant
+			zstd.WithDecoderMaxMemory(uint64(limit)),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errDecompress, err)
+		}
+		defer dec.Close()
+		src = &readErrRecorder{r: http.MaxBytesReader(nil, io.NopCloser(dec), limit)}
+		r = src
+	}
+
+	var cd llotypes.ChannelDefinitions
+	if err := json.NewDecoder(r).Decode(&cd); err != nil {
+		if src != nil && src.err != nil {
+			return nil, fmt.Errorf("%w: %w", errDecompress, src.err)
+		}
+		return nil, err
+	}
 	return cd, nil
 }
 

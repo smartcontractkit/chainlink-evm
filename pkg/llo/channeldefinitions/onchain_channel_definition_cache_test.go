@@ -3,6 +3,7 @@ package channeldefinitions
 import (
 	"bytes"
 	"context"
+	"crypto/sha3"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -11,9 +12,14 @@ import (
 	"math/big"
 	"math/rand"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/klauspost/compress/zstd"
+	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
@@ -104,6 +110,27 @@ func (m *mockCDCORM) StoreChannelDefinitions(ctx context.Context, addr common.Ad
 
 func (m *mockCDCORM) CleanupChannelDefinitions(ctx context.Context, addr common.Address, donID uint32) (err error) {
 	panic("not implemented")
+}
+
+// zstdCompress compresses data in one frame that records its decompressed size.
+func zstdCompress(t *testing.T, data []byte) []byte {
+	enc, err := zstd.NewWriter(nil)
+	require.NoError(t, err)
+	out := enc.EncodeAll(data, nil)
+	require.NoError(t, enc.Close())
+	return out
+}
+
+// zstdCompressStream compresses data as a stream with a 1KB window. Data larger than the window
+// spans several blocks, so the frame does not record the decompressed size.
+func zstdCompressStream(t *testing.T, data []byte) []byte {
+	var buf bytes.Buffer
+	enc, err := zstd.NewWriter(&buf, zstd.WithWindowSize(zstd.MinWindowSize))
+	require.NoError(t, err)
+	_, err = enc.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, enc.Close())
+	return buf.Bytes()
 }
 
 func makeLog(t *testing.T, donID, version uint32, url string, sha [32]byte) logpoller.Log {
@@ -780,6 +807,82 @@ func Test_ChannelDefinitionCache(t *testing.T) {
 			}
 			require.Equal(t, llotypes.ChannelDefinitions{0x2a: expectedDef}, cd)
 		})
+
+		t.Run("zstd compressed file", func(t *testing.T) {
+			plain := []byte(`{"42":{"reportFormat":1,"streams":[{"streamId":52,"aggregator":1}],"opts":{"foo":"bar"}}}`)
+			compressed := zstdCompress(t, plain)
+			trigger := func(body []byte) channelsource.Trigger {
+				return channelsource.Trigger{Source: SourceOwner, URL: "http://example.com/definitions.json.zst", SHA: sha3.Sum256(body)}
+			}
+			serve := func(body []byte) {
+				c.err = nil
+				c.resp = &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(body))}
+			}
+			decompressErrors := func() float64 {
+				return promtestutil.ToFloat64(channelDefinitionCacheFetches.WithLabelValues("", "", "0", "decompress_error"))
+			}
+
+			t.Run("decodes to the same definitions as the plain file", func(t *testing.T) {
+				serve(plain)
+				want, err := cdc.fetchChannelDefinitions(t.Context(), trigger(plain))
+				require.NoError(t, err)
+
+				serve(compressed)
+				got, err := cdc.fetchChannelDefinitions(t.Context(), trigger(compressed))
+				require.NoError(t, err)
+				require.Equal(t, want, got)
+				require.Len(t, got, 1)
+			})
+
+			t.Run("SHA covers the compressed bytes", func(t *testing.T) {
+				serve(compressed)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(plain))
+				require.ErrorContains(t, err, "SHA3 mismatch for channel definitions from")
+			})
+
+			t.Run("corrupt stream returns decompress error", func(t *testing.T) {
+				corrupt := append(append([]byte{}, zstdMagic...), 0xff, 0xff, 0xff, 0xff, 0xff, 0xff)
+				before := decompressErrors()
+				serve(corrupt)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(corrupt))
+				require.ErrorIs(t, err, errDecompress)
+				require.InDelta(t, before+1, decompressErrors(), 0)
+			})
+
+			// Compresses far below httpLimit but expands past it.
+			large := []byte(`{"1":{"reportFormat":1,"opts":"` + strings.Repeat("a", 4*int(cdc.httpLimit)) + `"}}`)
+
+			t.Run("decompressed size over the limit in the frame header returns error", func(t *testing.T) {
+				small := zstdCompress(t, large)
+				require.Less(t, len(small), int(cdc.httpLimit))
+
+				serve(small)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(small))
+				require.ErrorIs(t, err, errDecompress)
+				require.ErrorIs(t, err, zstd.ErrDecoderSizeExceeded)
+			})
+
+			t.Run("decompressed size over the limit without a frame header size returns error", func(t *testing.T) {
+				small := zstdCompressStream(t, large)
+				require.Less(t, len(small), int(cdc.httpLimit))
+
+				serve(small)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(small))
+				require.ErrorIs(t, err, errDecompress)
+				var maxBytesErr *http.MaxBytesError
+				require.ErrorAs(t, err, &maxBytesErr)
+			})
+
+			t.Run("invalid JSON inside a valid stream returns decode error", func(t *testing.T) {
+				invalid := zstdCompress(t, []byte{1, 2, 3})
+				before := decompressErrors()
+				serve(invalid)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(invalid))
+				require.ErrorContains(t, err, "invalid character '\\x01' looking for beginning of value")
+				require.NotErrorIs(t, err, errDecompress)
+				require.InDelta(t, before, decompressErrors(), 0)
+			})
+		})
 	})
 
 	t.Run("persist", func(t *testing.T) {
@@ -1371,6 +1474,263 @@ func Test_ChannelDefinitionCache(t *testing.T) {
 			require.Contains(t, currentDefinitions, llotypes.ChannelID(3))
 			require.Len(t, currentDefinitions, 3)
 		})
+	})
+}
+
+// gatedHTTPClient serves a fixed body per URL and counts requests per URL. A response for a URL
+// with a gate is held until the gate is closed or the request is cancelled. A failing URL
+// returns status 500.
+type gatedHTTPClient struct {
+	mu       sync.Mutex
+	bodies   map[string][]byte
+	gates    map[string]chan struct{}
+	failing  map[string]bool
+	requests map[string]int
+}
+
+func newGatedHTTPClient() *gatedHTTPClient {
+	return &gatedHTTPClient{bodies: map[string][]byte{}, gates: map[string]chan struct{}{}, failing: map[string]bool{}, requests: map[string]int{}}
+}
+
+func (g *gatedHTTPClient) fail(url string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.failing[url] = true
+}
+
+// serve registers a body for the URL and returns the trigger of a log pointing to it.
+func (g *gatedHTTPClient) serve(url string, body []byte, source uint32, blockNum int64) channelsource.Trigger {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.bodies[url] = body
+	return channelsource.Trigger{Source: source, URL: url, SHA: sha3.Sum256(body), BlockNum: blockNum}
+}
+
+// gate holds the responses for the URL until the returned channel is closed.
+func (g *gatedHTTPClient) gate(url string) chan struct{} {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ch := make(chan struct{})
+	g.gates[url] = ch
+	return ch
+}
+
+func (g *gatedHTTPClient) Do(req *http.Request) (*http.Response, error) {
+	u := req.URL.String()
+	g.mu.Lock()
+	g.requests[u]++
+	body, gate, failing := g.bodies[u], g.gates[u], g.failing[u]
+	g.mu.Unlock()
+
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}
+	if failing {
+		return &http.Response{StatusCode: 500, Body: io.NopCloser(bytes.NewReader(nil))}, nil
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(body))}, nil
+}
+
+func (g *gatedHTTPClient) count(u string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.requests[u]
+}
+
+func Test_ChannelDefinitionCache_FetchWorkers(t *testing.T) {
+	donID := rand.Uint32()
+	const url = "http://example.com/definitions.json"
+	body := []byte(`{"1":{"reportFormat":1,"streams":[{"streamId":1,"aggregator":1}]}}`)
+	ownerLog := makeLog(t, donID, 1, url, sha3.Sum256(body))
+
+	// newCache runs fetchLatestLoop and returns a stop function that waits for every fetch to end.
+	newCache := func(t *testing.T, client HTTPClient) (*channelDefinitionCache, func()) {
+		cdc := &channelDefinitionCache{
+			lggr:      logger.TestSugared(t),
+			client:    client,
+			httpLimit: MaxChannelDefinitionsFileSize,
+			// The latest block is past the log, so every poll reads the log again.
+			lp:             &mockLogPoller{latestBlock: logpoller.Block{BlockNumber: ownerLog.BlockNumber + 100}, ownerLogs: []logpoller.Log{ownerLog}},
+			donID:          donID,
+			fetchTriggerCh: make(chan channelsource.Trigger, 1),
+			chStop:         make(chan struct{}),
+			definitions:    Definitions{Sources: make(map[uint32]channelsource.SourceDefinition)},
+		}
+		cdc.wg.Add(1)
+		go cdc.fetchLatestLoop()
+		stop := sync.OnceFunc(func() {
+			close(cdc.chStop)
+			cdc.wg.Wait()
+		})
+		t.Cleanup(stop)
+		return cdc, stop
+	}
+
+	// applied returns a condition that holds once the source holds definitions from the trigger.
+	applied := func(cdc *channelDefinitionCache, trigger channelsource.Trigger) func() bool {
+		return func() bool {
+			cdc.definitionsMu.RLock()
+			defer cdc.definitionsMu.RUnlock()
+			def, ok := cdc.definitions.Sources[trigger.Source]
+			return ok && def.Trigger.URL == trigger.URL
+		}
+	}
+
+	t.Run("does not fetch a log again once applied", func(t *testing.T) {
+		client := newGatedHTTPClient()
+		trigger := client.serve(url, body, SourceOwner, ownerLog.BlockNumber)
+		cdc, stop := newCache(t, client)
+
+		require.NoError(t, cdc.readLogs(t.Context()))
+		require.Eventually(t, applied(cdc, trigger), testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		// The trigger channel holds one trigger, so the loop receives at least all but the last.
+		for range 5 {
+			require.NoError(t, cdc.readLogs(t.Context()))
+		}
+		stop()
+
+		require.Equal(t, 1, client.count(url))
+	})
+
+	t.Run("does not start a second fetch while one is in flight", func(t *testing.T) {
+		client := newGatedHTTPClient()
+		trigger := client.serve(url, body, SourceOwner, ownerLog.BlockNumber)
+		release := client.gate(url)
+		cdc, stop := newCache(t, client)
+
+		// The third send blocks until the loop receives the second, while the first is still held.
+		for range 3 {
+			require.NoError(t, cdc.readLogs(t.Context()))
+		}
+		require.Eventually(t, func() bool { return client.count(url) > 0 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+		require.Never(t, func() bool { return client.count(url) > 1 }, 200*time.Millisecond, 10*time.Millisecond)
+
+		close(release)
+		require.Eventually(t, applied(cdc, trigger), testutils.WaitTimeout(t), 10*time.Millisecond)
+		stop()
+
+		require.Equal(t, 1, client.count(url))
+	})
+
+	t.Run("running fetch completes and only the newest waiting trigger follows", func(t *testing.T) {
+		const v1URL, v2URL, v3URL = "http://example.com/v1.json", "http://example.com/v2.json", "http://example.com/v3.json"
+		const adderURL = "http://example.com/adder.json"
+		client := newGatedHTTPClient()
+		v1 := client.serve(v1URL, body, SourceOwner, 1001)
+		v2 := client.serve(v2URL, body, SourceOwner, 1002)
+		v3 := client.serve(v3URL, body, SourceOwner, 1003)
+		adder := client.serve(adderURL, []byte(`{"2":{"reportFormat":1,"streams":[{"streamId":2,"aggregator":1}]}}`), 7, 1003)
+		releaseV1, releaseV3 := client.gate(v1URL), client.gate(v3URL)
+		cdc, stop := newCache(t, client)
+
+		cdc.fetchTriggerCh <- v1
+		require.Eventually(t, func() bool { return client.count(v1URL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		cdc.fetchTriggerCh <- v2
+		cdc.fetchTriggerCh <- v3
+		// The loop handles triggers in order, so once the adder fetch starts v2 and v3 are queued.
+		cdc.fetchTriggerCh <- adder
+		require.Eventually(t, func() bool { return client.count(adderURL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+		require.False(t, applied(cdc, v1)(), "v1 is still held")
+
+		// v1 applies although newer triggers arrived during its fetch.
+		close(releaseV1)
+		require.Eventually(t, applied(cdc, v1), testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		close(releaseV3)
+		require.Eventually(t, applied(cdc, v3), testutils.WaitTimeout(t), 10*time.Millisecond)
+		stop()
+
+		require.Equal(t, 1, client.count(v1URL))
+		require.Equal(t, 0, client.count(v2URL), "v2 is replaced by v3 while waiting")
+		require.Equal(t, 1, client.count(v3URL))
+	})
+
+	t.Run("failed fetch is not retried once a newer trigger is waiting", func(t *testing.T) {
+		const v1URL, v2URL, adderURL = "http://example.com/v1.json", "http://example.com/v2.json", "http://example.com/adder.json"
+		client := newGatedHTTPClient()
+		v1 := client.serve(v1URL, body, SourceOwner, 1001)
+		v2 := client.serve(v2URL, body, SourceOwner, 1002)
+		adder := client.serve(adderURL, []byte(`{"2":{"reportFormat":1,"streams":[{"streamId":2,"aggregator":1}]}}`), 7, 1002)
+		client.fail(v1URL)
+		release := client.gate(v1URL)
+		cdc, stop := newCache(t, client)
+
+		cdc.fetchTriggerCh <- v1
+		require.Eventually(t, func() bool { return client.count(v1URL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		cdc.fetchTriggerCh <- v2
+		// The loop handles triggers in order, so once the adder fetch starts v2 is queued.
+		cdc.fetchTriggerCh <- adder
+		require.Eventually(t, func() bool { return client.count(adderURL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		close(release)
+		require.Eventually(t, applied(cdc, v2), testutils.WaitTimeout(t), 10*time.Millisecond)
+		stop()
+
+		require.Equal(t, 1, client.count(v1URL), "v1 is not retried")
+		require.False(t, applied(cdc, v1)())
+	})
+
+	t.Run("failed fetch is retried while no newer trigger is waiting", func(t *testing.T) {
+		const v1URL = "http://example.com/v1.json"
+		client := newGatedHTTPClient()
+		v1 := client.serve(v1URL, body, SourceOwner, 1001)
+		client.fail(v1URL)
+		cdc, stop := newCache(t, client)
+
+		cdc.fetchTriggerCh <- v1
+		require.Eventually(t, func() bool { return client.count(v1URL) >= 3 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+		stop()
+	})
+
+	t.Run("signal for an earlier fetch does not stop retries of the next", func(t *testing.T) {
+		const v1URL, v2URL, adderURL = "http://example.com/v1.json", "http://example.com/v2.json", "http://example.com/adder.json"
+		client := newGatedHTTPClient()
+		v1 := client.serve(v1URL, body, SourceOwner, 1001)
+		v2 := client.serve(v2URL, body, SourceOwner, 1002)
+		adder := client.serve(adderURL, []byte(`{"2":{"reportFormat":1,"streams":[{"streamId":2,"aggregator":1}]}}`), 7, 1002)
+		client.fail(v2URL)
+		release := client.gate(v1URL)
+		cdc, stop := newCache(t, client)
+
+		cdc.fetchTriggerCh <- v1
+		require.Eventually(t, func() bool { return client.count(v1URL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		// v2 arrives while v1 runs, which signals the v1 fetch. v1 then succeeds without using it.
+		cdc.fetchTriggerCh <- v2
+		cdc.fetchTriggerCh <- adder
+		require.Eventually(t, func() bool { return client.count(adderURL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		close(release)
+		require.Eventually(t, applied(cdc, v1), testutils.WaitTimeout(t), 10*time.Millisecond)
+		require.Eventually(t, func() bool { return client.count(v2URL) >= 3 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+		stop()
+	})
+
+	t.Run("slow source does not delay another source", func(t *testing.T) {
+		const adderURL, ownerURL = "http://example.com/adder.json", "http://example.com/owner.json"
+		client := newGatedHTTPClient()
+		adderTrigger := client.serve(adderURL, []byte(`{"2":{"reportFormat":1,"streams":[{"streamId":2,"aggregator":1}]}}`), 7, 1001)
+		ownerTrigger := client.serve(ownerURL, body, SourceOwner, 1002)
+		release := client.gate(adderURL)
+		cdc, stop := newCache(t, client)
+
+		cdc.fetchTriggerCh <- adderTrigger
+		require.Eventually(t, func() bool { return client.count(adderURL) == 1 }, testutils.WaitTimeout(t), 10*time.Millisecond)
+
+		cdc.fetchTriggerCh <- ownerTrigger
+		require.Eventually(t, applied(cdc, ownerTrigger), testutils.WaitTimeout(t), 10*time.Millisecond)
+		require.False(t, applied(cdc, adderTrigger)())
+
+		close(release)
+		require.Eventually(t, applied(cdc, adderTrigger), testutils.WaitTimeout(t), 10*time.Millisecond)
+		stop()
 	})
 }
 
