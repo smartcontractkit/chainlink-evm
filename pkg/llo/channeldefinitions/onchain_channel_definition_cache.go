@@ -25,6 +25,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jpillora/backoff"
+	"github.com/klauspost/compress/zstd"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
@@ -42,7 +43,8 @@ import (
 const (
 	// MaxChannelDefinitionsFileSize is a sanity limit to avoid OOM for a
 	// maliciously large file. It should be much larger than any real expected
-	// channel definitions file.
+	// channel definitions file. It limits both the downloaded file and the
+	// decompressed JSON of a zstd compressed file.
 	MaxChannelDefinitionsFileSize = 25 * 1024 * 1024 // 25MB
 	// How often we query logpoller for new logs
 	defaultLogPollInterval = 1 * time.Second
@@ -134,7 +136,7 @@ var (
 		cdcCommonLabels,
 	)
 
-	// outcome is one of: success, invalid_url, http_error, sha_mismatch, decode_error, gave_up
+	// outcome is one of: success, invalid_url, http_error, sha_mismatch, decompress_error, decode_error, gave_up
 	channelDefinitionCacheFetches = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "llo",
 		Subsystem: "channeldefinitions",
@@ -1053,9 +1055,11 @@ func (c *channelDefinitionCache) fetchChannelDefinitions(ctx context.Context, tr
 	}
 
 	outcome = "decode_error"
-	var cd llotypes.ChannelDefinitions
-	decoder := json.NewDecoder(&buf)
-	if err := decoder.Decode(&cd); err != nil {
+	cd, err := decodeChannelDefinitions(buf.Bytes(), c.httpLimit)
+	if err != nil {
+		if errors.Is(err, errDecompress) {
+			outcome = "decompress_error"
+		}
 		return nil, fmt.Errorf("failed to decode channel definitions JSON from %s: %w", trigger.URL, err)
 	}
 
@@ -1066,6 +1070,60 @@ func (c *channelDefinitionCache) fetchChannelDefinitions(ctx context.Context, tr
 	}
 
 	outcome = "success"
+	return cd, nil
+}
+
+// zstdMagic is the magic number that starts a zstd frame. A JSON document cannot start with
+// these bytes, so they tell a compressed file from a plain one.
+var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// errDecompress marks a failure to decompress a zstd compressed channel definitions file.
+var errDecompress = errors.New("failed to decompress zstd channel definitions")
+
+// readErrRecorder keeps the first error returned by the underlying reader, so that a
+// decompression failure can be told apart from invalid JSON.
+type readErrRecorder struct {
+	r   io.Reader
+	err error
+}
+
+func (r *readErrRecorder) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && err != io.EOF && r.err == nil {
+		r.err = err
+	}
+	return n, err
+}
+
+// decodeChannelDefinitions decodes a verified channel definitions file, either plain JSON or zstd
+// compressed JSON. The file is decompressed while decoding and its decompressed size is limited
+// to limit bytes, so a small file cannot expand without bound.
+func decodeChannelDefinitions(data []byte, limit int64) (llotypes.ChannelDefinitions, error) {
+	var r io.Reader = bytes.NewReader(data)
+	var src *readErrRecorder
+
+	if bytes.HasPrefix(data, zstdMagic) {
+		dec, err := zstd.NewReader(r,
+			zstd.WithDecoderConcurrency(1),
+			// Limits the window size, and with it the decoder memory, for streaming decodes.
+			//nolint:gosec // disable G115: limit is a positive constant
+			zstd.WithDecoderMaxMemory(uint64(limit)),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errDecompress, err)
+		}
+		defer dec.Close()
+		src = &readErrRecorder{r: http.MaxBytesReader(nil, io.NopCloser(dec), limit)}
+		r = src
+	}
+
+	var cd llotypes.ChannelDefinitions
+	if err := json.NewDecoder(r).Decode(&cd); err != nil {
+		if src != nil && src.err != nil {
+			return nil, fmt.Errorf("%w: %w", errDecompress, src.err)
+		}
+		return nil, err
+	}
 	return cd, nil
 }
 

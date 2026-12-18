@@ -12,11 +12,14 @@ import (
 	"math/big"
 	"math/rand"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/klauspost/compress/zstd"
+	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
@@ -107,6 +110,27 @@ func (m *mockCDCORM) StoreChannelDefinitions(ctx context.Context, addr common.Ad
 
 func (m *mockCDCORM) CleanupChannelDefinitions(ctx context.Context, addr common.Address, donID uint32) (err error) {
 	panic("not implemented")
+}
+
+// zstdCompress compresses data in one frame that records its decompressed size.
+func zstdCompress(t *testing.T, data []byte) []byte {
+	enc, err := zstd.NewWriter(nil)
+	require.NoError(t, err)
+	out := enc.EncodeAll(data, nil)
+	require.NoError(t, enc.Close())
+	return out
+}
+
+// zstdCompressStream compresses data as a stream with a 1KB window. Data larger than the window
+// spans several blocks, so the frame does not record the decompressed size.
+func zstdCompressStream(t *testing.T, data []byte) []byte {
+	var buf bytes.Buffer
+	enc, err := zstd.NewWriter(&buf, zstd.WithWindowSize(zstd.MinWindowSize))
+	require.NoError(t, err)
+	_, err = enc.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, enc.Close())
+	return buf.Bytes()
 }
 
 func makeLog(t *testing.T, donID, version uint32, url string, sha [32]byte) logpoller.Log {
@@ -782,6 +806,82 @@ func Test_ChannelDefinitionCache(t *testing.T) {
 				Source:       SourceOwner,
 			}
 			require.Equal(t, llotypes.ChannelDefinitions{0x2a: expectedDef}, cd)
+		})
+
+		t.Run("zstd compressed file", func(t *testing.T) {
+			plain := []byte(`{"42":{"reportFormat":1,"streams":[{"streamId":52,"aggregator":1}],"opts":{"foo":"bar"}}}`)
+			compressed := zstdCompress(t, plain)
+			trigger := func(body []byte) channelsource.Trigger {
+				return channelsource.Trigger{Source: SourceOwner, URL: "http://example.com/definitions.json.zst", SHA: sha3.Sum256(body)}
+			}
+			serve := func(body []byte) {
+				c.err = nil
+				c.resp = &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(body))}
+			}
+			decompressErrors := func() float64 {
+				return promtestutil.ToFloat64(channelDefinitionCacheFetches.WithLabelValues("", "", "0", "decompress_error"))
+			}
+
+			t.Run("decodes to the same definitions as the plain file", func(t *testing.T) {
+				serve(plain)
+				want, err := cdc.fetchChannelDefinitions(t.Context(), trigger(plain))
+				require.NoError(t, err)
+
+				serve(compressed)
+				got, err := cdc.fetchChannelDefinitions(t.Context(), trigger(compressed))
+				require.NoError(t, err)
+				require.Equal(t, want, got)
+				require.Len(t, got, 1)
+			})
+
+			t.Run("SHA covers the compressed bytes", func(t *testing.T) {
+				serve(compressed)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(plain))
+				require.ErrorContains(t, err, "SHA3 mismatch for channel definitions from")
+			})
+
+			t.Run("corrupt stream returns decompress error", func(t *testing.T) {
+				corrupt := append(append([]byte{}, zstdMagic...), 0xff, 0xff, 0xff, 0xff, 0xff, 0xff)
+				before := decompressErrors()
+				serve(corrupt)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(corrupt))
+				require.ErrorIs(t, err, errDecompress)
+				require.Equal(t, before+1, decompressErrors())
+			})
+
+			// Compresses far below httpLimit but expands past it.
+			large := []byte(`{"1":{"reportFormat":1,"opts":"` + strings.Repeat("a", 4*int(cdc.httpLimit)) + `"}}`)
+
+			t.Run("decompressed size over the limit in the frame header returns error", func(t *testing.T) {
+				small := zstdCompress(t, large)
+				require.Less(t, len(small), int(cdc.httpLimit))
+
+				serve(small)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(small))
+				require.ErrorIs(t, err, errDecompress)
+				require.ErrorIs(t, err, zstd.ErrDecoderSizeExceeded)
+			})
+
+			t.Run("decompressed size over the limit without a frame header size returns error", func(t *testing.T) {
+				small := zstdCompressStream(t, large)
+				require.Less(t, len(small), int(cdc.httpLimit))
+
+				serve(small)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(small))
+				require.ErrorIs(t, err, errDecompress)
+				var maxBytesErr *http.MaxBytesError
+				require.ErrorAs(t, err, &maxBytesErr)
+			})
+
+			t.Run("invalid JSON inside a valid stream returns decode error", func(t *testing.T) {
+				invalid := zstdCompress(t, []byte{1, 2, 3})
+				before := decompressErrors()
+				serve(invalid)
+				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(invalid))
+				require.ErrorContains(t, err, "invalid character '\\x01' looking for beginning of value")
+				require.NotErrorIs(t, err, errDecompress)
+				require.Equal(t, before, decompressErrors())
+			})
 		})
 	})
 
