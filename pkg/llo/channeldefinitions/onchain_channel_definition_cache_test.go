@@ -846,7 +846,7 @@ func Test_ChannelDefinitionCache(t *testing.T) {
 				serve(corrupt)
 				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(corrupt))
 				require.ErrorIs(t, err, errDecompress)
-				require.Equal(t, before+1, decompressErrors())
+				require.InDelta(t, before+1, decompressErrors(), 0)
 			})
 
 			// Compresses far below httpLimit but expands past it.
@@ -880,7 +880,7 @@ func Test_ChannelDefinitionCache(t *testing.T) {
 				_, err := cdc.fetchChannelDefinitions(t.Context(), trigger(invalid))
 				require.ErrorContains(t, err, "invalid character '\\x01' looking for beginning of value")
 				require.NotErrorIs(t, err, errDecompress)
-				require.Equal(t, before, decompressErrors())
+				require.InDelta(t, before, decompressErrors(), 0)
 			})
 		})
 	})
