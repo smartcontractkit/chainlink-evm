@@ -144,12 +144,6 @@ contract KeystoneForwarder is OwnerIsCreator, ITypeAndVersion, IRouter {
     s_transmissions[transmissionId].transmitter = transmitter;
     s_transmissions[transmissionId].gasLimit = uint80(gasLimit);
 
-    // This call can consume up to 90k gas.
-    if (!ERC165Checker.supportsInterface(receiver, type(IReceiver).interfaceId)) {
-      s_transmissions[transmissionId].invalidReceiver = true;
-      return false;
-    }
-
     bool success;
     bytes memory payload = abi.encodeCall(IReceiver.onReport, (metadata, validatedReport));
 
