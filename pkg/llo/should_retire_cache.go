@@ -68,10 +68,8 @@ func newShouldRetireCache(lggr logger.Logger, lp LogPoller, addr common.Address,
 		m:           make(map[ocrtypes.ConfigDigest]struct{}),
 		pollPeriod:  1 * time.Second,
 	}
-	s.Service, s.eng = services.Config{
-		Name:  "LLOShouldRetireCache",
-		Start: s.start,
-	}.NewServiceEngine(lggr)
+	s.Service, s.eng = services.NewEngine("LLOShouldRetireCache", lggr)
+	s.eng.OnStart(s.start)
 
 	return s
 }

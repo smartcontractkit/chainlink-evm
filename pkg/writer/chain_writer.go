@@ -35,13 +35,14 @@ type ChainWriterService interface {
 // Compile-time assertion that chainWriter implements the ChainWriterService interface.
 var _ ChainWriterService = (*chainWriter)(nil)
 
-func NewChainWriterService(logger logger.Logger, client evmclient.Client, txm evmtxmgr.TxManager, estimator gas.EvmFeeEstimator, config config.ChainWriterConfig, tronTxm *trontxm.TronTxm) (ChainWriterService, error) {
+func NewChainWriterService(lggr logger.Logger, client evmclient.Client, txm evmtxmgr.TxManager, estimator gas.EvmFeeEstimator, config config.ChainWriterConfig, tronTxm *trontxm.TronTxm) (ChainWriterService, error) {
 	if config.MaxGasPrice == nil {
 		return nil, errors.New("max gas price is required")
 	}
 
 	w := chainWriter{
-		logger:      logger,
+		Service:     services.New("EVMChainWriter", lggr),
+		logger:      logger.Named(lggr, "EVMChainWriter"),
 		client:      client,
 		txm:         txm,
 		tronTxm:     tronTxm,
@@ -66,7 +67,7 @@ func NewChainWriterService(logger logger.Logger, client evmclient.Client, txm ev
 }
 
 type chainWriter struct {
-	services.StateMachine
+	services.Service
 
 	logger      logger.Logger
 	client      evmclient.Client
@@ -318,24 +319,4 @@ func (w *chainWriter) getMaxCost(ctx context.Context, amount assets.Eth, calldat
 	amountWithFees := new(big.Int).Add(amount.ToInt(), totalFee)
 
 	return amountWithFees, nil
-}
-
-func (w *chainWriter) Close() error {
-	return w.StopOnce(w.Name(), func() error {
-		return nil
-	})
-}
-
-func (w *chainWriter) HealthReport() map[string]error {
-	return map[string]error{w.Name(): w.Healthy()}
-}
-
-func (w *chainWriter) Name() string {
-	return w.logger.Name()
-}
-
-func (w *chainWriter) Start(ctx context.Context) error {
-	return w.StartOnce(w.Name(), func() error {
-		return nil
-	})
 }

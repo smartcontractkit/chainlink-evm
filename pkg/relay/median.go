@@ -25,7 +25,7 @@ import (
 var _ median.MedianContract = &medianContract{}
 
 type medianContract struct {
-	services.StateMachine
+	services.Service
 	lggr                logger.Logger
 	configTracker       types.ContractConfigTracker
 	contractCaller      *ocr2aggregator.OCR2AggregatorCaller
@@ -33,6 +33,7 @@ type medianContract struct {
 }
 
 func newMedianContract(configTracker types.ContractConfigTracker, contractAddress common.Address, chain legacyevm.Chain, jobID int32, oracleSpecID int32, ds sqlutil.DataSource, lggr logger.Logger) (*medianContract, error) {
+	svc, eng := services.NewEngine("MedianContract", lggr)
 	lggr = logger.Named(lggr, "MedianContract")
 	contract, err := offchain_aggregator_wrapper.NewOffchainAggregator(contractAddress, chain.Client())
 	if err != nil {
@@ -50,10 +51,11 @@ func newMedianContract(configTracker types.ContractConfigTracker, contractAddres
 	}
 
 	return &medianContract{
+		Service:        svc,
 		lggr:           lggr,
 		configTracker:  configTracker,
 		contractCaller: contractCaller,
-		requestRoundTracker: round.NewRequestRoundTracker(
+		requestRoundTracker: eng.AddSub(round.NewRequestRoundTracker(
 			contract,
 			contractFilterer,
 			chain.Client(),
@@ -63,25 +65,8 @@ func newMedianContract(configTracker types.ContractConfigTracker, contractAddres
 			ds,
 			round.NewRoundRequestedDB(ds, oracleSpecID, lggr),
 			chain.Config().EVM().ChainType(),
-		),
+		)),
 	}, nil
-}
-func (oc *medianContract) Start(ctx context.Context) error {
-	return oc.StartOnce("MedianContract", func() error {
-		return oc.requestRoundTracker.Start(ctx)
-	})
-}
-
-func (oc *medianContract) Close() error {
-	return oc.StopOnce("MedianContract", func() error {
-		return oc.requestRoundTracker.Close()
-	})
-}
-
-func (oc *medianContract) Name() string { return oc.lggr.Name() }
-
-func (oc *medianContract) HealthReport() map[string]error {
-	return map[string]error{oc.Name(): oc.Ready()}
 }
 
 func (oc *medianContract) LatestTransmissionDetails(ctx context.Context) (ocrtypes.ConfigDigest, uint32, uint8, *big.Int, time.Time, error) {

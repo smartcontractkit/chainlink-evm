@@ -105,9 +105,7 @@ func newConfigPoller(lggr logger.Logger, lp LogPoller, cc ConfigCache, addr comm
 		instanceType: instanceType,
 		fromBlock:    int64(fromBlock),
 	}
-	cp.Service, cp.eng = services.Config{
-		Name: "LLOConfigPoller",
-	}.NewServiceEngine(logger.Sugared(lggr).Named(string(instanceType)).With("instanceType", instanceType))
+	cp.Service, cp.eng = services.NewEngine("LLOConfigPoller", logger.Sugared(lggr).Named(string(instanceType)).With("instanceType", instanceType))
 
 	return cp
 }

@@ -607,12 +607,9 @@ func newConfigWatcher(lggr logger.Logger,
 		runReplay:        runReplay,
 		fromBlock:        fromBlock,
 	}
-	cw.Service, cw.eng = services.Config{
-		Name:           fmt.Sprintf("ConfigWatcher.%s", contractAddress),
-		NewSubServices: nil,
-		Start:          cw.start,
-		Close:          cw.close,
-	}.NewServiceEngine(lggr)
+	cw.Service, cw.eng = services.NewEngine(fmt.Sprintf("ConfigWatcher.%s", contractAddress), lggr)
+	cw.eng.OnStart(cw.start)
+	cw.eng.OnClose(cw.close)
 	return cw
 }
 

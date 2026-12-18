@@ -73,11 +73,9 @@ func newLLOConfigProvider(
 	}
 
 	p := &lloConfigProvider{nil, nil, lp, cps, digester, opts.New, relayConfig.FromBlock, services.MultiStart{}}
-	p.Service, p.eng = services.Config{
-		Name:  "LLOConfigProvider",
-		Start: p.start,
-		Close: p.close,
-	}.NewServiceEngine(lggr)
+	p.Service, p.eng = services.NewEngine("LLOConfigProvider", lggr)
+	p.eng.OnStart(p.start)
+	p.eng.OnClose(p.close)
 	return p, nil
 }
 

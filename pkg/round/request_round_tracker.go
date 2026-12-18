@@ -25,7 +25,7 @@ import (
 
 // RequestRoundTracker subscribes to new request round logs.
 type RequestRoundTracker struct {
-	services.StateMachine
+	services.Service
 
 	ethClient        evmclient.Client
 	contract         *offchain_aggregator_wrapper.OffchainAggregator
@@ -46,6 +46,10 @@ type RequestRoundTracker struct {
 	lrrMu                sync.RWMutex
 }
 
+func (t *RequestRoundTracker) HealthReport() map[string]error {
+	return map[string]error{t.Name(): t.Ready()}
+}
+
 // NewRequestRoundTracker makes a new RequestRoundTracker
 func NewRequestRoundTracker(
 	contract *offchain_aggregator_wrapper.OffchainAggregator,
@@ -58,48 +62,49 @@ func NewRequestRoundTracker(
 	odb RequestRoundDB,
 	chainType chaintype.ChainType,
 ) (o *RequestRoundTracker) {
-	return &RequestRoundTracker{
+	svc, eng := services.NewEngine("RequestRoundTracker", lggr)
+	t := &RequestRoundTracker{
+		Service:          svc,
 		ethClient:        ethClient,
 		contract:         contract,
 		contractFilterer: contractFilterer,
 		logBroadcaster:   logBroadcaster,
 		jobID:            jobID,
-		lggr:             logger.Sugared(lggr),
+		lggr:             logger.Sugared(lggr).Named("RequestRoundTracker"),
 		odb:              odb,
 		ds:               ds,
 		blockTranslator:  block.NewBlockTranslator(chainType, ethClient, lggr),
 		stopCh:           make(chan struct{}),
 	}
+	eng.OnStart(t.start)
+	eng.OnClose(t.close)
+	return t
 }
 
 // Start must be called before logs can be delivered
 // It ought to be called before starting OCR
-func (t *RequestRoundTracker) Start(ctx context.Context) error {
-	return t.StartOnce("RequestRoundTracker", func() (err error) {
-		t.latestRoundRequested, err = t.odb.LoadLatestRoundRequested(ctx)
-		if err != nil {
-			return errors.Wrap(err, "RequestRoundTracker#Start: failed to load latest round requested")
-		}
+func (t *RequestRoundTracker) start(ctx context.Context) (err error) {
+	t.latestRoundRequested, err = t.odb.LoadLatestRoundRequested(ctx)
+	if err != nil {
+		return errors.Wrap(err, "RequestRoundTracker#Start: failed to load latest round requested")
+	}
 
-		t.unsubscribeLogs = t.logBroadcaster.Register(t, log.ListenerOpts{
-			Contract: t.contract.Address(),
-			ParseLog: t.contract.ParseLog,
-			LogsWithTopics: map[gethCommon.Hash][][]log.Topic{
-				offchain_aggregator_wrapper.OffchainAggregatorRoundRequested{}.Topic(): nil,
-			},
-			MinIncomingConfirmations: 1,
-		})
-		return nil
+	t.unsubscribeLogs = t.logBroadcaster.Register(t, log.ListenerOpts{
+		Contract: t.contract.Address(),
+		ParseLog: t.contract.ParseLog,
+		LogsWithTopics: map[gethCommon.Hash][][]log.Topic{
+			offchain_aggregator_wrapper.OffchainAggregatorRoundRequested{}.Topic(): nil,
+		},
+		MinIncomingConfirmations: 1,
 	})
+	return nil
 }
 
-// Close should be called after teardown of the OCR job relying on this tracker
-func (t *RequestRoundTracker) Close() error {
-	return t.StopOnce("RequestRoundTracker", func() error {
-		close(t.stopCh)
-		t.unsubscribeLogs()
-		return nil
-	})
+// close should be called after teardown of the OCR job relying on this tracker
+func (t *RequestRoundTracker) close() error {
+	close(t.stopCh)
+	t.unsubscribeLogs()
+	return nil
 }
 
 // HandleLog complies with LogListener interface
