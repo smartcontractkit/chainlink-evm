@@ -32,7 +32,10 @@ import (
 var nilBigInt *big.Int
 
 func newEthClientMock(t *testing.T) *clienttest.Client {
-	return clienttest.NewClientWithDefaultChainID(t)
+	c := clienttest.NewClientWithDefaultChainID(t)
+	// Balance tests don't assert on the nonce gauge; nonce behaviour is covered in nonce_test.go.
+	c.On("NonceAt", mock.Anything, mock.Anything, nilBigInt).Return(uint64(0), nil).Maybe()
+	return c
 }
 
 func TestBalanceMonitor_Start(t *testing.T) {

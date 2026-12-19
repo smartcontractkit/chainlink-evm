@@ -307,7 +307,11 @@ func newChain(cfg *config.ChainScoped, nodes []*toml.Node, opts ChainRelayOpts, 
 			addr := erc20Addr.Address()
 			tokenAddress = &addr
 		}
-		balanceMonitor, err = monitor.NewBalanceMonitor(cl, opts.KeyStore, l, tokenAddress)
+		var bmOpts []monitor.Option
+		if cfg.EVM().ChainType() == chaintype.ChainTron {
+			bmOpts = append(bmOpts, monitor.WithoutNonceMetric())
+		}
+		balanceMonitor, err = monitor.NewBalanceMonitor(cl, opts.KeyStore, l, tokenAddress, bmOpts...)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create balance monitor for chain with ID %s: %w", chainID, err)
 		}
