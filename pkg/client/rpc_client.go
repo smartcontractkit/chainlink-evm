@@ -204,7 +204,21 @@ func nodePoolHistoricalBalanceCheckAddress(cfg config.NodePool) common.Address {
 	return common.Address{}
 }
 
+// ClientVersion returns the client version of the RPC.
+// Kaia v3 removes web3_clientVersion, thus Kaia chains use kaia_clientVersion.
+// On Kaia, the client uses web3_clientVersion only if the RPC does not have kaia_clientVersion.
 func (r *RPCClient) ClientVersion(ctx context.Context) (version string, err error) {
+	if r.isChainType(chaintype.ChainKaia) {
+		err = r.CallContext(ctx, &version, "kaia_clientVersion")
+		if err == nil {
+			r.rpcLog.Debugf("client version: %s", version)
+			return version, nil
+		}
+		if !isMethodNotFound(err) {
+			return "", fmt.Errorf("fetching client version failed: %w", err)
+		}
+	}
+
 	err = r.CallContext(ctx, &version, "web3_clientVersion")
 	if err != nil {
 		return "", fmt.Errorf("fetching client version failed: %w", err)
