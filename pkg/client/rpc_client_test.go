@@ -1363,3 +1363,143 @@ func TestRPCClient_TransactionByHashWithOpts(t *testing.T) {
 		require.ErrorContains(t, err, "RPC call failed: reached read limit of 296 bytes: response is too large")
 	})
 }
+
+func TestRPCClient_ClientVersion(t *testing.T) {
+	t.Parallel()
+
+	const (
+		kaiaVersion   = "Klaytn/v3.0.1/linux-amd64/go1.25.3"
+		legacyVersion = "Klaytn/v2.1.0/linux-amd64/go1.23.0"
+		gethVersion   = "Geth/v1.16.0"
+	)
+	type reply struct {
+		result  string
+		errCode int
+		hang    bool
+	}
+	ok := func(v string) reply { return reply{result: `"` + v + `"`} }
+	rpcErr := func(code int) reply { return reply{errCode: code} }
+
+	testCases := []struct {
+		name          string
+		chainType     chaintype.ChainType
+		replies       map[string]reply
+		expected      string
+		expectErr     bool
+		expectedCalls []string
+	}{
+		{
+			name:          "upgraded Kaia uses kaia_clientVersion",
+			chainType:     chaintype.ChainKaia,
+			replies:       map[string]reply{"kaia_clientVersion": ok(kaiaVersion)},
+			expected:      kaiaVersion,
+			expectedCalls: []string{"kaia_clientVersion"},
+		},
+		{
+			name:      "legacy Kaia provider falls back to web3_clientVersion",
+			chainType: chaintype.ChainKaia,
+			replies: map[string]reply{
+				"kaia_clientVersion": rpcErr(-32601),
+				"web3_clientVersion": ok(legacyVersion),
+			},
+			expected:      legacyVersion,
+			expectedCalls: []string{"kaia_clientVersion", "web3_clientVersion"},
+		},
+		{
+			name:      "Kaia fails when both methods are missing",
+			chainType: chaintype.ChainKaia,
+			replies: map[string]reply{
+				"kaia_clientVersion": rpcErr(-32601),
+				"web3_clientVersion": rpcErr(-32601),
+			},
+			expectErr:     true,
+			expectedCalls: []string{"kaia_clientVersion", "web3_clientVersion"},
+		},
+		{
+			name:          "Kaia does not fall back on other RPC errors",
+			chainType:     chaintype.ChainKaia,
+			replies:       map[string]reply{"kaia_clientVersion": rpcErr(-32000)},
+			expectErr:     true,
+			expectedCalls: []string{"kaia_clientVersion"},
+		},
+		{
+			name:          "Kaia does not fall back on timeout",
+			chainType:     chaintype.ChainKaia,
+			replies:       map[string]reply{"kaia_clientVersion": {hang: true}},
+			expectErr:     true,
+			expectedCalls: []string{"kaia_clientVersion"},
+		},
+		{
+			name:          "other chains use web3_clientVersion",
+			replies:       map[string]reply{"web3_clientVersion": ok(gethVersion)},
+			expected:      gethVersion,
+			expectedCalls: []string{"web3_clientVersion"},
+		},
+		{
+			name:          "other chains do not try kaia_clientVersion",
+			replies:       map[string]reply{"web3_clientVersion": rpcErr(-32601)},
+			expectErr:     true,
+			expectedCalls: []string{"web3_clientVersion"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+
+			var mu sync.Mutex
+			var calls []string
+			server := testutils.NewWSServer(t, testutils.FixtureChainID, func(method string, _ gjson.Result) (resp testutils.JSONRPCResponse) {
+				if method == "eth_chainId" {
+					return
+				}
+				mu.Lock()
+				calls = append(calls, method)
+				mu.Unlock()
+				r, found := tc.replies[method]
+				switch {
+				case !found:
+					resp.Error.Code = -32601
+					resp.Error.Message = "the method " + method + " does not exist/is not available"
+				case r.hang:
+					time.Sleep(500 * time.Millisecond)
+					resp.Result = `"too late"`
+				case r.errCode != 0:
+					resp.Error.Code = r.errCode
+					resp.Error.Message = "test error"
+				default:
+					resp.Result = r.result
+				}
+				return
+			})
+
+			rpcClient := client.NewTestRPCClient(t, client.RPCClientOpts{WS: server.WSURL(), ChainType: tc.chainType})
+			require.NoError(t, rpcClient.Dial(ctx))
+			defer rpcClient.Close()
+
+			hangs := tc.replies["kaia_clientVersion"].hang
+			callCtx := ctx
+			if hangs {
+				var cancel context.CancelFunc
+				callCtx, cancel = context.WithTimeout(ctx, 50*time.Millisecond)
+				defer cancel()
+			}
+
+			version, err := rpcClient.ClientVersion(callCtx)
+			if tc.expectErr {
+				require.Error(t, err)
+				if hangs {
+					require.ErrorIs(t, err, context.DeadlineExceeded)
+				}
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.expected, version)
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, tc.expectedCalls, calls)
+		})
+	}
+}
