@@ -44,7 +44,7 @@ func main() {
 	s := loop.MustNewStartedServer("PluginEVM")
 	defer s.Stop()
 
-	p := &pluginRelayer{EnvConfig: s.EnvConfig, Plugin: loop.Plugin{Logger: s.Logger}, DataSource: s.DataSource}
+	p := &pluginRelayer{EnvConfig: s.EnvConfig, Plugin: loop.Plugin{Logger: s.Logger}, DataSource: s.DataSource, beholderClient: s.BeholderClient()}
 	defer s.Logger.ErrorIfFn(p.Close, "Failed to close")
 
 	s.MustRegister(p)
@@ -72,6 +72,7 @@ type pluginRelayer struct {
 	loop.EnvConfig
 	loop.Plugin
 	sqlutil.DataSource
+	beholderClient *beholder.Client
 }
 
 func (c *pluginRelayer) NewRelayer(ctx context.Context, configTOML string, keystore, csaKeystore core.Keystore, capRegistry registry.CapabilitiesRegistry) (loop.Relayer, error) {
@@ -111,7 +112,7 @@ func (c *pluginRelayer) NewRelayer(ctx context.Context, configTOML string, keyst
 	}
 	emitter := loop.NewPluginRelayerConfigEmitter(
 		c.Logger,
-		beholder.GetClient().Config.AuthPublicKeyHex,
+		c.beholderClient.Config.AuthPublicKeyHex,
 		chainID,
 		rawNodes,
 	)
@@ -145,7 +146,7 @@ func (c *pluginRelayer) NewRelayer(ctx context.Context, configTOML string, keyst
 			},
 			MailMon: mailMon,
 			DS:      c.DataSource,
-			Meter:   beholder.GetMeter(),
+			Meter:   c.beholderClient.Meter,
 		},
 	}, nil)
 	if err != nil {

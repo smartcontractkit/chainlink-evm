@@ -38,16 +38,11 @@ type RequestRoundTracker struct {
 	blockTranslator  block.BlockTranslator
 
 	// Start/Stop lifecycle
-	stopCh          services.StopChan
 	unsubscribeLogs func()
 
 	// LatestRoundRequested
 	latestRoundRequested ocr2aggregator.OCR2AggregatorRoundRequested
 	lrrMu                sync.RWMutex
-}
-
-func (t *RequestRoundTracker) HealthReport() map[string]error {
-	return map[string]error{t.Name(): t.Ready()}
 }
 
 // NewRequestRoundTracker makes a new RequestRoundTracker
@@ -74,7 +69,6 @@ func NewRequestRoundTracker(
 		odb:              odb,
 		ds:               ds,
 		blockTranslator:  block.NewBlockTranslator(chainType, ethClient, lggr),
-		stopCh:           make(chan struct{}),
 	}
 	eng.OnStart(t.start)
 	eng.OnClose(t.close)
@@ -102,7 +96,6 @@ func (t *RequestRoundTracker) start(ctx context.Context) (err error) {
 
 // close should be called after teardown of the OCR job relying on this tracker
 func (t *RequestRoundTracker) close() error {
-	close(t.stopCh)
 	t.unsubscribeLogs()
 	return nil
 }
