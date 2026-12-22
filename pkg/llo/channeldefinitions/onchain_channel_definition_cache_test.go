@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1157,6 +1158,41 @@ func Test_ChannelDefinitionCache(t *testing.T) {
 
 			// Result should contain both owner channels (adder's attempt to add channel 1 is ignored)
 			require.Len(t, currentDefinitions, 2)
+		})
+
+		t.Run("only the owner can add history_backfill channels", func(t *testing.T) {
+			adderID := uint32(400)
+			backfill := func(source uint32) llotypes.ChannelDefinition {
+				return llotypes.ChannelDefinition{
+					ReportFormat: llotypes.ReportFormatHistoryBackfill,
+					Streams:      []llotypes.Stream{{StreamID: 1, Aggregator: llotypes.AggregatorMedian}},
+					Opts:         llotypes.ChannelOpts(`{"targetChannelId":1,"observations":{"1700000000":{"1":"1"}}}`),
+					Source:       source,
+				}
+			}
+			rejects := func() float64 {
+				return promtestutil.ToFloat64(channelDefinitionCacheMergeRejects.WithLabelValues("", "", strconv.FormatUint(uint64(adderID), 10), "adder_backfill"))
+			}
+
+			currentDefinitions := make(llotypes.ChannelDefinitions)
+			currentDefinitions[1] = makeChannelDefinition(1, SourceOwner)
+			newDefinitions := llotypes.ChannelDefinitions{
+				2: backfill(adderID),
+				3: makeChannelDefinition(3, adderID),
+			}
+
+			before := rejects()
+			cdc.mergeDefinitions(adderID, currentDefinitions, newDefinitions, buildFeedIDMap(currentDefinitions))
+			require.NotContains(t, currentDefinitions, llotypes.ChannelID(2), "adder backfill channel should be rejected")
+			require.Contains(t, currentDefinitions, llotypes.ChannelID(3), "the adder's other channels should still be added")
+			require.InDelta(t, before+1, rejects(), 0)
+
+			ownerDefinitions := llotypes.ChannelDefinitions{
+				1: currentDefinitions[1],
+				2: backfill(SourceOwner),
+			}
+			cdc.mergeDefinitions(SourceOwner, currentDefinitions, ownerDefinitions, buildFeedIDMap(currentDefinitions))
+			require.Equal(t, backfill(SourceOwner), currentDefinitions[2], "owner backfill channel should be added")
 		})
 
 		t.Run("owner can tombstone owner channels", func(t *testing.T) {
