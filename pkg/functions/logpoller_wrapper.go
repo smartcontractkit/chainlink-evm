@@ -104,10 +104,8 @@ func NewLogPollerWrapper(routerContractAddress common.Address, relayConfig confi
 		client:                    client,
 		subscribers:               make(map[string]evmconfig.RouteUpdateSubscriber),
 	}
-	w.Service, w.eng = services.Config{
-		Name:  "LoggPollerWrapper",
-		Start: w.start,
-	}.NewServiceEngine(lggr)
+	w.Service, w.eng = services.NewEngine("LoggPollerWrapper", lggr)
+	w.eng.OnStart(w.start)
 	return w, nil
 }
 

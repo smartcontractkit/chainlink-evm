@@ -38,12 +38,8 @@ func newFunctionsProvider(lggr logger.Logger, cw *configWatcher, ct transmitter.
 		contractTransmitter: ct,
 		logPollerWrapper:    lpw,
 	}
-	p.Service, p.eng = services.Config{
-		Name: "FunctionsProvider",
-		NewSubServices: func(lggr logger.Logger) []services.Service {
-			return []services.Service{p.configWatcher, p.logPollerWrapper}
-		},
-	}.NewServiceEngine(lggr)
+	p.Service, p.eng = services.NewEngine("FunctionsProvider", lggr)
+	p.eng.AddSubServices(p.configWatcher, p.logPollerWrapper)
 	return p
 }
 

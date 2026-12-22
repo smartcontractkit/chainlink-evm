@@ -76,11 +76,9 @@ func NewBalanceMonitor(ethClient evmclient.Client, ethKeyStore keys.AddressListe
 			return nil, fmt.Errorf("failed to create ERC-20 token caller: %w", err)
 		}
 	}
-	bm.Service, bm.eng = services.Config{
-		Name:  "BalanceMonitor",
-		Start: bm.start,
-		Close: bm.close,
-	}.NewServiceEngine(lggr)
+	bm.Service, bm.eng = services.NewEngine("BalanceMonitor", lggr)
+	bm.eng.OnStart(bm.start)
+	bm.eng.OnClose(bm.close)
 	bm.sleeperTask = utils.NewSleeperTaskCtx(&worker{bm: bm})
 	return bm, nil
 }
