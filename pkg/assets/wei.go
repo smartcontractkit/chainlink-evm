@@ -208,7 +208,7 @@ func (w *Wei) UnmarshalText(b []byte) error {
 		*w = (Wei)(*d.BigInt())
 		return nil
 	}
-	return fmt.Errorf("unable to parse %q: %w", s, err)
+	return fmt.Errorf("unable to parse %q: maximum precision is wei", s)
 }
 
 func (w *Wei) ToInt() *big.Int {
