@@ -99,7 +99,7 @@ var (
 		[]string{"don_id", "addr", "source", "tombstone"},
 	)
 
-	// reason is one of: feed_id_collision, adder_tombstone, adder_conflict, adder_limit, unknown_source
+	// reason is one of: feed_id_collision, adder_tombstone, adder_backfill, adder_conflict, adder_limit, unknown_source
 	channelDefinitionCacheMergeRejects = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "llo",
 		Subsystem: "channeldefinitions",
@@ -628,8 +628,8 @@ func buildFeedIDMap(definitions llotypes.ChannelDefinitions) map[common.Hash]uin
 // tombstone (delete) channels. Non-tombstoned channels missing from newDefinitions are preserved;
 // channels must be explicitly tombstoned to be removed. Previously tombstoned channels that are
 // omitted from the owner's newDefinitions are dropped (fully removed) from currentDefinitions.
-// Adder definitions (non-owner sources) have limited authority: they can only add new channels
-// and cannot overwrite or tombstone existing ones.
+// Adder definitions (non-owner sources) have limited authority: they can only add new channels,
+// not overwrite, tombstone channels or add history_backfills.
 //
 // Adder limits are enforced:
 //   - MaxChannelsPerAdder: The limit is enforced based on existing channels from the same source
@@ -688,6 +688,13 @@ func (c *channelDefinitionCache) mergeDefinitions(source uint32, currentDefiniti
 				c.lggr.Debugw("invalid channel tombstone, cannot be added by source",
 					"channelID", channelID, "source", source)
 				c.countMergeReject(sourceLabel, "adder_tombstone")
+				continue
+			}
+
+			if def.ReportFormat == llotypes.ReportFormatHistoryBackfill {
+				c.lggr.Warnw("history_backfill channel cannot be added by source",
+					"channelID", channelID, "source", source)
+				c.countMergeReject(sourceLabel, "adder_backfill")
 				continue
 			}
 
