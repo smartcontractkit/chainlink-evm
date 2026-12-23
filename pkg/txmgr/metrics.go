@@ -46,7 +46,7 @@ var (
 	}, []string{"chainID"})
 	promRPCNonce = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "tx_manager_rpc_nonce",
-		Help: "The latest mined nonce reported by the RPC node for a given address.",
+		Help: "The mined transaction count reported by the RPC node for a given address at the latest block, i.e. the next nonce to be mined (highest mined nonce + 1).",
 	}, []string{"chainID", "address"})
 )
 

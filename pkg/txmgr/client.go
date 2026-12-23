@@ -35,7 +35,6 @@ func NewEvmTxmClient(c client.Client, clientErrors config.ClientErrors) *evmTxmC
 	return &evmTxmClient{client: c, clientErrors: clientErrors}
 }
 
-// WithMetrics makes the client report the latest mined nonce it reads for each address.
 func (c *evmTxmClient) WithMetrics(metrics *evmTxmMetrics) *evmTxmClient {
 	c.metrics = metrics
 	return c
@@ -128,7 +127,7 @@ func (c *evmTxmClient) SequenceAt(ctx context.Context, addr common.Address, bloc
 	if nonce > math.MaxInt64 {
 		return 0, fmt.Errorf("overflow for nonce: %d", nonce)
 	}
-	// Only the latest nonce is reported; a nonce at a historical block would move the gauge backwards.
+	// Only the count at the latest block is reported; one at a historical block would move the gauge backwards.
 	// The Confirmer calls this for every enabled address on each head it processes, which keeps the gauge fresh.
 	if err == nil && blockNum == nil && c.metrics != nil {
 		c.metrics.RecordRPCNonce(ctx, addr, int64(nonce))
