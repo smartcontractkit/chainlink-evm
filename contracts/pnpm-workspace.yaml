@@ -4,7 +4,6 @@ strictPeerDependencies: false
 overrides:
   '@openzeppelin/contracts-upgradeable': 4.9.6
   '@openzeppelin/contracts': 4.9.6
-  ws: ^8.20.1
   minimatch: '>=11.0.10'
   tmp: ^0.2.6
 

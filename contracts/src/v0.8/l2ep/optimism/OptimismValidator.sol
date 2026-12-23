@@ -5,7 +5,7 @@ import {ISequencerUptimeFeed} from "./../interfaces/ISequencerUptimeFeed.sol";
 
 import {BaseValidator} from "../base/BaseValidator.sol";
 
-import {IL1CrossDomainMessenger} from "@eth-optimism/contracts/L1/messaging/IL1CrossDomainMessenger.sol";
+import {IL1CrossDomainMessenger} from "../../vendor/@eth-optimism/contracts/v0.8.9/contracts/L1/messaging/IL1CrossDomainMessenger.sol";
 
 /// @title OptimismValidator - makes cross chain call to update the Sequencer Uptime Feed on L2
 contract OptimismValidator is BaseValidator {
