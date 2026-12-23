@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0 <0.10.0;
 
 /// @title Sorted Set Validation Utility
 /// @notice Provides utility functions for validating sorted sets and their subset relationships.
