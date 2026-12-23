@@ -7,8 +7,11 @@ settings:
 overrides:
   '@openzeppelin/contracts-upgradeable': 4.9.6
   '@openzeppelin/contracts': 4.9.6
+  cross-spawn@^6: 6.0.9
+  glob@^13: 14.0.6
   minimatch: '>=11.0.10'
   tmp: ^0.2.6
+  zod: ^4.6.6
 
 importers:
 
@@ -415,7 +418,7 @@ packages:
   '@nomicfoundation/hardhat-zod-utils@3.0.9':
     resolution: {integrity: sha512-KSlTWx6mvOGr06aVs3RKoNE+UVdkEsLqMNpak5Ag+6ZqklBs+SOPJeLjjyuXcneBkf7Rwpa8qQdTSKDJx3Dt+Q==, tarball: https://registry.npmjs.org/@nomicfoundation/hardhat-zod-utils/-/hardhat-zod-utils-3.0.9.tgz}
     peerDependencies:
-      zod: ^3.23.8
+      zod: ^4.6.6
 
   '@nomicfoundation/solidity-analyzer-darwin-arm64@0.1.2':
     resolution: {integrity: sha512-JaqcWPDZENCvm++lFFGjrDd8mxtf+CtLd2MiXvMNTBD33dContTZ9TWETwNFwg7JTJT5Q9HEecH7FA+HTSsIUw==, tarball: https://registry.npmjs.org/@nomicfoundation/solidity-analyzer-darwin-arm64/-/solidity-analyzer-darwin-arm64-0.1.2.tgz}
@@ -629,9 +632,10 @@ packages:
       typescript:
         optional: true
 
-  cross-spawn@6.0.6:
-    resolution: {integrity: sha512-VqCUuhcd1iB+dsv8gxPttb5iZh/D0iubSP21g36KXdEuf6I5JiioesUVjpCdHV9MZRUfVFlvwtIUyPfxo5trtw==, tarball: https://registry.npmjs.org/cross-spawn/-/cross-spawn-6.0.6.tgz}
+  cross-spawn@6.0.9:
+    resolution: {integrity: sha512-wqnwcnl407AVut8VMfhcqqGPNHfyj2GC+ESjGrwUh1L14zFcd2ObL0g6tZslZpRj3N2nKz715xsZYPFKuBxYcQ==, tarball: https://registry.npmjs.org/cross-spawn/-/cross-spawn-6.0.9.tgz}
     engines: {node: '>=4.8'}
+    deprecated: 'Same as 6.0.8, without the fix for #203. Please use 6.0.10.'
 
   dataloader@2.2.3:
     resolution: {integrity: sha512-y2krtASINtPFS1rSDjacrFgn1dcUuoREVabwlOGOe4SdxenREqwjwjElAdwvbGM7kgZz9a3KVicWR7vcz8rnzA==, tarball: https://registry.npmjs.org/dataloader/-/dataloader-2.2.3.tgz}
@@ -737,10 +741,9 @@ packages:
     resolution: {integrity: sha512-ts6Wi+2j3jQjqi70w5AlN8DFnkSwC+MqmxEzdEALB2qXZYV3X/b1CTfgPLGJNMeAWxdPfU8FO1ms3NUfaHCPYg==, tarball: https://registry.npmjs.org/get-stream/-/get-stream-6.0.1.tgz}
     engines: {node: '>=10'}
 
-  glob@13.0.7:
-    resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==, tarball: https://registry.npmjs.org/glob/-/glob-13.0.7.tgz}
+  glob@14.0.6:
+    resolution: {integrity: sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==, tarball: https://registry.npmjs.org/glob/-/glob-14.0.6.tgz}
     engines: {node: 18 || 20 || >=22}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==, tarball: https://registry.npmjs.org/glob/-/glob-7.2.3.tgz}
@@ -972,8 +975,8 @@ packages:
     resolution: {integrity: sha512-fEHGKCSmUSDPv4uoj8AlD+joPlq3peND+HRYyxFz4KPw4z926S/b8rIuFs2FYJg3BwsxJf6A9/3eIdLaYC+9Dw==, tarball: https://registry.npmjs.org/path-key/-/path-key-2.0.1.tgz}
     engines: {node: '>=4'}
 
-  path-scurry@2.0.2:
-    resolution: {integrity: sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg==, tarball: https://registry.npmjs.org/path-scurry/-/path-scurry-2.0.2.tgz}
+  path-scurry@3.0.3:
+    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==, tarball: https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz}
     engines: {node: 18 || 20 || >=22}
 
   path-type@4.0.0:
@@ -1171,8 +1174,8 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
-  zod@3.25.76:
-    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==, tarball: https://registry.npmjs.org/zod/-/zod-3.25.76.tgz}
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==, tarball: https://registry.npmjs.org/zod/-/zod-4.6.7.tgz}
 
 snapshots:
 
@@ -1477,11 +1480,11 @@ snapshots:
 
   '@nomicfoundation/hardhat-vendored@3.0.4': {}
 
-  '@nomicfoundation/hardhat-zod-utils@3.0.9(zod@3.25.76)':
+  '@nomicfoundation/hardhat-zod-utils@3.0.9(zod@4.6.7)':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.1.5
       '@nomicfoundation/hardhat-utils': 5.3.0
-      zod: 3.25.76
+      zod: 4.6.7
 
   '@nomicfoundation/solidity-analyzer-darwin-arm64@0.1.2':
     optional: true
@@ -1673,7 +1676,7 @@ snapshots:
       parse-json: 5.2.0
       path-type: 4.0.0
 
-  cross-spawn@6.0.6:
+  cross-spawn@6.0.9:
     dependencies:
       nice-try: 1.0.5
       path-key: 2.0.1
@@ -1793,11 +1796,11 @@ snapshots:
 
   get-stream@6.0.1: {}
 
-  glob@13.0.7:
+  glob@14.0.6:
     dependencies:
       minimatch: 11.0.12
       minipass: 7.1.3
-      path-scurry: 2.0.2
+      path-scurry: 3.0.3
 
   glob@7.2.3:
     dependencies:
@@ -1832,7 +1835,7 @@ snapshots:
       '@nomicfoundation/hardhat-errors': 3.1.5
       '@nomicfoundation/hardhat-utils': 5.3.0
       '@nomicfoundation/hardhat-vendored': 3.0.4
-      '@nomicfoundation/hardhat-zod-utils': 3.0.9(zod@3.25.76)
+      '@nomicfoundation/hardhat-zod-utils': 3.0.9(zod@4.6.7)
       '@nomicfoundation/solidity-analyzer': 0.1.2
       '@sentry/core': 9.47.2
       adm-zip: 0.6.1
@@ -1845,7 +1848,7 @@ snapshots:
       semver: 7.8.6
       tsx: 4.23.15
       ws: 8.23.1
-      zod: 3.25.76
+      zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -2022,7 +2025,7 @@ snapshots:
     dependencies:
       '@yarnpkg/lockfile': 1.1.0
       chalk: 4.1.2
-      cross-spawn: 6.0.6
+      cross-spawn: 6.0.9
       find-yarn-workspace-root: 2.0.0
       fs-extra: 9.1.0
       is-ci: 2.0.0
@@ -2039,7 +2042,7 @@ snapshots:
 
   path-key@2.0.1: {}
 
-  path-scurry@2.0.2:
+  path-scurry@3.0.3:
     dependencies:
       lru-cache: 11.5.3
       minipass: 7.1.3
@@ -2130,7 +2133,7 @@ snapshots:
       commander: 10.0.1
       cosmiconfig: 8.3.6
       fast-diff: 1.3.0
-      glob: 13.0.7
+      glob: 14.0.6
       ignore: 5.3.2
       js-yaml: 4.3.3
       latest-version: 7.0.0
@@ -2204,4 +2207,4 @@ snapshots:
 
   yaml@2.9.1: {}
 
-  zod@3.25.76: {}
+  zod@4.6.7: {}
