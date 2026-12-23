@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0 <0.10.0;
 
 interface IAutomationCompatible {
   /// @notice method that is simulated by the keepers to see if any work actually

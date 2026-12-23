@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0 <0.10.0;
 
 interface IWithdrawal {
   // @notice transfer LINK held by the contract belonging to msg.sender to

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0 <0.10.0;
 
 import {VRFV2PlusClient} from "../libraries/VRFV2PlusClient.sol";
 import {IVRFSubscriptionV2Plus} from "./IVRFSubscriptionV2Plus.sol";
