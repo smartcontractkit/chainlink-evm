@@ -9,7 +9,7 @@ contract WorkflowRegistry_setConfig is WorkflowRegistrySetup {
   function test_setConfig_WhenTheCallerIsNOTTheContractOwner() external {
     // it should revert
     vm.prank(s_stranger);
-    vm.expectRevert(abi.encodeWithSelector(Ownable2Step.OnlyCallableByOwner.selector, s_stranger));
+    vm.expectRevert(Ownable2Step.OnlyCallableByOwner.selector);
     s_registry.setConfig(10, 8, 150, 256, 3600);
   }
 

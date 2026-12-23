@@ -37,7 +37,7 @@ contract WorkflowRegistry_batchPauseWorkflows is WorkflowRegistrySetup {
     workflowIds[0] = s_workflowId;
 
     vm.prank(s_user);
-    vm.expectRevert(abi.encodeWithSelector(WorkflowRegistry.WorkflowDoesNotExist.selector, s_workflowId));
+    vm.expectRevert(WorkflowRegistry.WorkflowDoesNotExist.selector);
     s_registry.batchPauseWorkflows(workflowIds);
   }
 
