@@ -30,7 +30,7 @@
     "!cre/**/*"
   ],
   "devDependencies": {
-    "@changesets/cli": "^2.31.1",
+    "@changesets/cli": "^3.1.0",
     "@changesets/get-github-info": "^1.0.0",
     "hardhat": "^3.24.0",
     "solhint": "^6.2.4",

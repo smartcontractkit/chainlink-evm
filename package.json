@@ -8,7 +8,7 @@
     "pnpm": ">=12"
   },
   "dependencies": {
-    "@changesets/cli": "~2.29.7",
+    "@changesets/cli": "^3.1.0",
     "@changesets/get-github-info": "^0.6.0"
   }
 }
