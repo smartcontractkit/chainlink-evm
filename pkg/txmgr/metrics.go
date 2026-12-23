@@ -104,7 +104,7 @@ func NewEVMTxmMetrics(chainID string) (*evmTxmMetrics, error) {
 		return nil, fmt.Errorf("failed to register oldest non-terminal transaction age metric: %w", err)
 	}
 
-	rpcNonce, err := beholder.GetMeter().Int64Gauge("tx_manager_rpc_nonce")
+	rpcNonce, err := beholder.GetMeter().Int64Gauge("tx_manager_rpc_nonce") //nolint:staticcheck // consistent with the other metrics here; injecting a meter would change the exported constructor
 	if err != nil {
 		return nil, fmt.Errorf("failed to register RPC nonce metric: %w", err)
 	}
