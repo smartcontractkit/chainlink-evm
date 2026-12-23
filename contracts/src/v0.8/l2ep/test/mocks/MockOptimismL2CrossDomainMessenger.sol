@@ -2,7 +2,9 @@
 pragma solidity ^0.8.9;
 
 /* Interface Imports */
-import {IL2CrossDomainMessenger} from "../../../vendor/@eth-optimism/contracts/v0.8.9/contracts/L2/messaging/IL2CrossDomainMessenger.sol";
+import {
+  IL2CrossDomainMessenger
+} from "../../../vendor/@eth-optimism/contracts/v0.8.9/contracts/L2/messaging/IL2CrossDomainMessenger.sol";
 
 contract MockOptimismL2CrossDomainMessenger is IL2CrossDomainMessenger {
   uint256 private s_nonce;

@@ -3,7 +3,9 @@ pragma solidity ^0.8.19;
 
 import {BaseSequencerUptimeFeed} from "../base/BaseSequencerUptimeFeed.sol";
 
-import {IL2CrossDomainMessenger} from "../../vendor/@eth-optimism/contracts/v0.8.9/contracts/L2/messaging/IL2CrossDomainMessenger.sol";
+import {
+  IL2CrossDomainMessenger
+} from "../../vendor/@eth-optimism/contracts/v0.8.9/contracts/L2/messaging/IL2CrossDomainMessenger.sol";
 
 /**
  * @title OptimismSequencerUptimeFeed - L2 sequencer uptime status aggregator
