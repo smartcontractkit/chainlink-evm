@@ -63,8 +63,8 @@ importers:
         specifier: github:foundry-rs/forge-std#v1.18.0
         version: https://codeload.github.com/foundry-rs/forge-std/tar.gz/429be6ed31a005436cf769b5919680a53d3cefac
       hardhat:
-        specifier: ^3.13.0
-        version: 3.22.0
+        specifier: ^3.24.0
+        version: 3.24.0
       solhint:
         specifier: ^6.2.4
         version: 6.2.5
@@ -467,15 +467,61 @@ packages:
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==, tarball: https://registry.npmjs.org/@nodelib/fs.walk/-/fs.walk-1.2.8.tgz}
     engines: {node: '>= 8'}
 
-  '@nomicfoundation/edr@0.25.1':
-    resolution: {integrity: sha512-yMCUTiEEdyuWN9na9RvKBD9du+C0fmnZUqVVQaJwATAY6qUyCZ3tkf4abnwEWt8s3oAfMx19HJiODmUnQgVjOQ==, tarball: https://registry.npmjs.org/@nomicfoundation/edr/-/edr-0.25.1.tgz}
+  '@nomicfoundation/edr-darwin-arm64@0.26.0':
+    resolution: {integrity: sha512-FgK0BmUtWXX6K16I41hgS6s3MXxFxMRWZIbP1iWbKzYNSP2k5ukYatLiUWZefCBfm2krKBMhm0RKEzBc6+p+jw==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-darwin-arm64/-/edr-darwin-arm64-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@nomicfoundation/edr-darwin-x64@0.26.0':
+    resolution: {integrity: sha512-19JR69RN/ey5ACVG/q88vA2IGRES3pqVNwTjcP78Ekc//AtxfBuxD1kTRKuYv5ikfAGhhGKjzakcCNt5cXQ7lg==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-darwin-x64/-/edr-darwin-x64-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@nomicfoundation/edr-linux-arm64-gnu@0.26.0':
+    resolution: {integrity: sha512-oQAuKsfQEzrQ7pRvCRvr3nb5xTL/z3ODk/T9J6qr6GvCsCX9Kj5OvpyQmCYTGJktWhOSeWdg3V53EDLU6U9BzA==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-linux-arm64-gnu/-/edr-linux-arm64-gnu-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@nomicfoundation/edr-linux-arm64-musl@0.26.0':
+    resolution: {integrity: sha512-Dx5SxM4R3UWaSRNZEjS2Q/DzDSThj33tWg3IplJPRsiuONKqUK6puHBzXLFnOJqUjYzI3P6uRy4xWzW8BjBfcw==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-linux-arm64-musl/-/edr-linux-arm64-musl-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@nomicfoundation/edr-linux-x64-gnu@0.26.0':
+    resolution: {integrity: sha512-9Mh3Niq/CzVQOebB67z+dVFtlrQTggdvTD0V1hgpyjC1STKDXq06JzIoklbCbDoPXXzXteWa8iUhnwjeB49COw==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-linux-x64-gnu/-/edr-linux-x64-gnu-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@nomicfoundation/edr-linux-x64-musl@0.26.0':
+    resolution: {integrity: sha512-/IX6Dt8YROp0lX8URcLkWrhxdTLMi8eZZTdp1AQf6hFwW1Q72epKCrz86pscfyhVrX33ccYWiDe1PlxRFQAj4Q==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-linux-x64-musl/-/edr-linux-x64-musl-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@nomicfoundation/edr-win32-x64-msvc@0.26.0':
+    resolution: {integrity: sha512-Fqnpqf2z4GKyXDWqJfDYUYyDsWkuLCJ0cdJ7t93OT3A5PooNixtpI8um9HM8yHkqxPeel9Ruy8vvcIcBEXgoIw==, tarball: https://registry.npmjs.org/@nomicfoundation/edr-win32-x64-msvc/-/edr-win32-x64-msvc-0.26.0.tgz}
+    engines: {node: '>= 22'}
+    cpu: [x64]
+    os: [win32]
+
+  '@nomicfoundation/edr@0.26.0':
+    resolution: {integrity: sha512-KRsXuAejPwkOYfuoTYpEJzIvzjbqwXrHcEzUJCKe2I4qz3uZ2/9rY0l25rA+yLf4oGMCKlXfuORKmzZHWsPZAg==, tarball: https://registry.npmjs.org/@nomicfoundation/edr/-/edr-0.26.0.tgz}
     engines: {node: '>= 22'}
 
   '@nomicfoundation/hardhat-errors@3.1.5':
     resolution: {integrity: sha512-P7ipqHQqIyCIlfCv/104x6yRmjgXi+mXu2bqx+2wnkWnUtfaQKdGs9p/IFP64Zaty7IrlwR4ZJfRm5iQXJBJiA==, tarball: https://registry.npmjs.org/@nomicfoundation/hardhat-errors/-/hardhat-errors-3.1.5.tgz}
 
-  '@nomicfoundation/hardhat-utils@5.1.2':
-    resolution: {integrity: sha512-KA1s8zKGjf0YLQ5fK070NdzsJ4XGYYYcUW6zaugmSfjgmYxISXjbCWNHWryGz0EgJzU65UH6n3G2tNgKE+lGJQ==, tarball: https://registry.npmjs.org/@nomicfoundation/hardhat-utils/-/hardhat-utils-5.1.2.tgz}
+  '@nomicfoundation/hardhat-utils@5.3.0':
+    resolution: {integrity: sha512-FBnklEGRjyGIBcXzgai4q7H6SdkMlMJenMPM1iJATa0mU2gGL/kton0qnJyJ3elXCUY2OMT+cVZbelbNTjOYKg==, tarball: https://registry.npmjs.org/@nomicfoundation/hardhat-utils/-/hardhat-utils-5.3.0.tgz}
 
   '@nomicfoundation/hardhat-vendored@3.0.4':
     resolution: {integrity: sha512-RO8Otj1FvRvxJmXzkxh1vTwK/+cqSVPYLqY6RrWkmzHEEcxnAwAFsBYdW7xyTEyW/pVbSSNd2gs3aoGdGZaoNA==, tarball: https://registry.npmjs.org/@nomicfoundation/hardhat-vendored/-/hardhat-vendored-3.0.4.tgz}
@@ -892,8 +938,8 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==, tarball: https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.12.tgz}
 
-  hardhat@3.22.0:
-    resolution: {integrity: sha512-UnUeS94yeJsYEW+ugalJ8R8DudsL2MP4hUTmUPFvkWi66vcU40MuZvZnLuz0pdN57bCWgwr4WBTpFAxXyzfUng==, tarball: https://registry.npmjs.org/hardhat/-/hardhat-3.22.0.tgz}
+  hardhat@3.24.0:
+    resolution: {integrity: sha512-LWzNK/llsppoawepTvqeT8rrcFhpRhR0cTK3xfnEptKOiqansj1tCG//k80qx9F2WhTKCI6cLOaQtSdbZ7lvwQ==, tarball: https://registry.npmjs.org/hardhat/-/hardhat-3.24.0.tgz}
     hasBin: true
 
   has-flag@4.0.0:
@@ -2027,13 +2073,42 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
-  '@nomicfoundation/edr@0.25.1': {}
+  '@nomicfoundation/edr-darwin-arm64@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr-darwin-x64@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr-linux-arm64-gnu@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr-linux-arm64-musl@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr-linux-x64-gnu@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr-linux-x64-musl@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr-win32-x64-msvc@0.26.0':
+    optional: true
+
+  '@nomicfoundation/edr@0.26.0':
+    optionalDependencies:
+      '@nomicfoundation/edr-darwin-arm64': 0.26.0
+      '@nomicfoundation/edr-darwin-x64': 0.26.0
+      '@nomicfoundation/edr-linux-arm64-gnu': 0.26.0
+      '@nomicfoundation/edr-linux-arm64-musl': 0.26.0
+      '@nomicfoundation/edr-linux-x64-gnu': 0.26.0
+      '@nomicfoundation/edr-linux-x64-musl': 0.26.0
+      '@nomicfoundation/edr-win32-x64-msvc': 0.26.0
 
   '@nomicfoundation/hardhat-errors@3.1.5':
     dependencies:
-      '@nomicfoundation/hardhat-utils': 5.1.2
+      '@nomicfoundation/hardhat-utils': 5.3.0
 
-  '@nomicfoundation/hardhat-utils@5.1.2':
+  '@nomicfoundation/hardhat-utils@5.3.0':
     dependencies:
       '@streamparser/json-node': 0.0.26
       env-paths: 4.0.0
@@ -2049,7 +2124,7 @@ snapshots:
   '@nomicfoundation/hardhat-zod-utils@3.0.9(zod@3.25.76)':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.1.5
-      '@nomicfoundation/hardhat-utils': 5.1.2
+      '@nomicfoundation/hardhat-utils': 5.3.0
       zod: 3.25.76
 
   '@nomicfoundation/solidity-analyzer-darwin-arm64@0.1.2':
@@ -2521,11 +2596,11 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
-  hardhat@3.22.0:
+  hardhat@3.24.0:
     dependencies:
-      '@nomicfoundation/edr': 0.25.1
+      '@nomicfoundation/edr': 0.26.0
       '@nomicfoundation/hardhat-errors': 3.1.5
-      '@nomicfoundation/hardhat-utils': 5.1.2
+      '@nomicfoundation/hardhat-utils': 5.3.0
       '@nomicfoundation/hardhat-vendored': 3.0.4
       '@nomicfoundation/hardhat-zod-utils': 3.0.9(zod@3.25.76)
       '@nomicfoundation/solidity-analyzer': 0.1.2
