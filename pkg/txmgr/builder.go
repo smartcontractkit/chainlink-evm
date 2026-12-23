@@ -61,15 +61,15 @@ func NewTxm(
 	// create tx attempt builder
 	txAttemptBuilder := NewEvmTxAttemptBuilder(*client.ConfiguredChainID(), fCfg, keyStore, estimator)
 	txStore := NewTxStore(ds, lggr)
-	txmCfg := NewEvmTxmConfig(chainConfig)             // wrap Evm specific config
-	feeCfg := NewEvmTxmFeeConfig(fCfg)                 // wrap Evm specific config
-	txmClient := NewEvmTxmClient(client, clientErrors) // wrap Evm specific client
-	chainID := txmClient.ConfiguredChainID()
+	txmCfg := NewEvmTxmConfig(chainConfig) // wrap Evm specific config
+	feeCfg := NewEvmTxmFeeConfig(fCfg)     // wrap Evm specific config
+	chainID := client.ConfiguredChainID()
 	metrics, err := NewEVMTxmMetrics(chainID.String())
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize EVM TXM metrics: %w", err)
 	}
 	txStore = txStore.WithMetrics(metrics)
+	txmClient := NewEvmTxmClient(client, clientErrors).WithMetrics(metrics) // wrap Evm specific client
 	evmBroadcaster := NewEvmBroadcaster(txStore, txmClient, txmCfg, feeCfg, txConfig, listenerConfig, keyStore, txAttemptBuilder, lggr, checker, chainConfig.NonceAutoSync(), chainConfig.ChainType(), metrics)
 	evmTracker := NewEvmTracker(txStore, keyStore, chainID, lggr)
 	stuckTxDetector := NewStuckTxDetector(lggr, client.ConfiguredChainID(), chainConfig.ChainType(), fCfg.PriceMax(), txConfig.AutoPurge(), estimator, txStore, client)
