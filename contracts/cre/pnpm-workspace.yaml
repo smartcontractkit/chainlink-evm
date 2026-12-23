@@ -1,0 +1,8 @@
+blockExoticSubdeps: false
+
+overrides:
+  '@openzeppelin/contracts-upgradeable': 4.9.6
+  '@openzeppelin/contracts': 4.9.6
+
+allowBuilds:
+  '@arbitrum/nitro-contracts': false
