@@ -1541,6 +1541,62 @@ func (g *gatedHTTPClient) count(u string) int {
 	return g.requests[u]
 }
 
+func Test_ChannelDefinitionCache_OwnerMergesFirst(t *testing.T) {
+	const adderID = uint32(100)
+	feedID := common.HexToHash("0x1111111111111111111111111111111111111111111111111111111111111111")
+	owner := makeChannelDefinitionWithFeedID(1, SourceOwner, feedID)
+	adder := makeChannelDefinitionWithFeedID(2, adderID, feedID)
+	ownerTombstone := owner
+	ownerTombstone.Tombstone = true
+
+	// The adder posted its file before the owner last updated its own.
+	newCache := func(t *testing.T, ownerDefs llotypes.ChannelDefinitions) *channelDefinitionCache {
+		return &channelDefinitionCache{
+			lggr: logger.TestSugared(t),
+			definitions: Definitions{Sources: map[uint32]channelsource.SourceDefinition{
+				adderID:     {Trigger: channelsource.Trigger{Source: adderID, BlockNum: 10}, Definitions: llotypes.ChannelDefinitions{2: adder}},
+				SourceOwner: {Trigger: channelsource.Trigger{Source: SourceOwner, BlockNum: 20}, Definitions: ownerDefs},
+			}},
+		}
+	}
+
+	t.Run("owner channel keeps its feedID when definitions rebuild from empty", func(t *testing.T) {
+		got := newCache(t, llotypes.ChannelDefinitions{1: owner}).Definitions(llotypes.ChannelDefinitions{})
+		require.Equal(t, llotypes.ChannelDefinitions{1: owner}, got)
+	})
+
+	t.Run("owner tombstone keeps its feedID", func(t *testing.T) {
+		cdc := newCache(t, llotypes.ChannelDefinitions{1: ownerTombstone})
+		for _, prev := range []llotypes.ChannelDefinitions{{}, {1: ownerTombstone}} {
+			require.Equal(t, llotypes.ChannelDefinitions{1: ownerTombstone}, cdc.Definitions(prev))
+		}
+	})
+
+	t.Run("owner channel does not take the feedID of a committed adder channel", func(t *testing.T) {
+		got := newCache(t, llotypes.ChannelDefinitions{1: owner}).Definitions(llotypes.ChannelDefinitions{2: adder})
+		require.Equal(t, llotypes.ChannelDefinitions{2: adder}, got)
+	})
+
+	t.Run("owner reclaims a squatted feedID by tombstoning the adder channel", func(t *testing.T) {
+		adderTombstone := adder
+		adderTombstone.Tombstone = true
+		cdc := newCache(t, llotypes.ChannelDefinitions{1: owner, 2: adderTombstone})
+
+		// The tombstone holds the feedID until it is committed and reaped.
+		got := cdc.Definitions(llotypes.ChannelDefinitions{2: adder})
+		require.Equal(t, llotypes.ChannelDefinitions{2: adderTombstone}, got)
+
+		cdc.definitions.Sources[SourceOwner] = channelsource.SourceDefinition{
+			Trigger:     channelsource.Trigger{Source: SourceOwner, BlockNum: 30},
+			Definitions: llotypes.ChannelDefinitions{1: owner},
+		}
+		got = cdc.Definitions(got)
+		require.Equal(t, llotypes.ChannelDefinitions{1: owner}, got)
+		got = cdc.Definitions(got)
+		require.Equal(t, llotypes.ChannelDefinitions{1: owner}, got)
+	})
+}
+
 func Test_ChannelDefinitionCache_FetchWorkers(t *testing.T) {
 	donID := rand.Uint32()
 	const url = "http://example.com/definitions.json"
