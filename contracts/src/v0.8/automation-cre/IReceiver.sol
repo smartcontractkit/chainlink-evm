@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity >=0.8.0 <0.10.0;
+pragma solidity ^0.8.0;
 
 import {IERC165} from "@openzeppelin/contracts@5.1.0/utils/introspection/IERC165.sol";
 
