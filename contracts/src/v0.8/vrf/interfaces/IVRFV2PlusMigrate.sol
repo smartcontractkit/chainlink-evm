@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0 <0.10.0;
 
 /// @notice This interface is implemented by all VRF V2+ coordinators that can
 /// @notice migrate subscription data to new coordinators.

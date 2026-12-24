@@ -1,0 +1,15 @@
+autoInstallPeers: true
+strictPeerDependencies: false
+
+overrides:
+  '@openzeppelin/contracts-upgradeable': 4.9.6
+  '@openzeppelin/contracts': 4.9.6
+  cross-spawn@^6: 6.0.9
+  glob@^13: 14.0.6
+  minimatch: '>=11.0.10'
+  tmp: ^0.2.6
+  zod: ^4.6.6
+
+allowBuilds:
+  '@arbitrum/nitro-contracts': false
+  esbuild: false

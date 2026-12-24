@@ -2,7 +2,7 @@
 // For license information, see https://github.com/OffchainLabs/nitro-contracts/blob/main/LICENSE
 // SPDX-License-Identifier: BUSL-1.1
 
-pragma solidity >=0.4.21 <0.9.0;
+pragma solidity >=0.4.21 <0.10.0;
 
 /// @title Provides insight into the cost of using the chain.
 /// @notice These methods have been adjusted to account for Nitro's heavy use of calldata compression.

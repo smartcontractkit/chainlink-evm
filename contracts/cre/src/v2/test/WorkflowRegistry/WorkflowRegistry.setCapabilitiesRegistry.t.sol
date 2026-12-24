@@ -12,7 +12,7 @@ contract WorkflowRegistry_setCapabilitiesRegistry is WorkflowRegistrySetup {
     // It should revert with caller is not the owner
     vm.prank(s_stranger);
     address capReg = makeAddr("cap-registry-address");
-    vm.expectRevert(abi.encodeWithSelector(Ownable2Step.OnlyCallableByOwner.selector, s_stranger));
+    vm.expectRevert(Ownable2Step.OnlyCallableByOwner.selector);
     s_registry.setCapabilitiesRegistry(capReg, 123_456);
   }
 

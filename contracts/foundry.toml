@@ -10,7 +10,7 @@ cache_path = 'foundry-cache'
 libs = ['node_modules']
 bytecode_hash = "none"
 ffi = false
-deny_warnings = true
+deny = "warnings"
 
 # default is zero, using a non-zero amount enables us to test e.g. billing based on gas prices.
 gas_price = 1
@@ -32,19 +32,19 @@ wrap_comments = true
 optimizer_runs = 1_000
 src = 'src/v0.8/vrf'
 test = 'src/v0.8/vrf/test'
-deny_warnings = false
+deny = "never"
 
 [profile.vrf-compile]
 solc_version = '0.8.6'
 optimizer_runs = 1_000_000
 src = 'src/v0.8/vrf'
-deny_warnings = false
+deny = "never"
 
 [profile.vrfv2plus-compile]
 solc_version = '0.8.19'
 optimizer_runs = 1_000_000
 src = 'src/v0.8/vrf'
-deny_warnings = false
+deny = "never"
 
 [profile.automation-cre]
 solc_version = '0.8.24'
@@ -69,7 +69,7 @@ optimizer_runs = 1_000_000
 solc_version = '0.8.19'
 src = 'src/v0.8/operatorforwarder'
 test = 'src/v0.8/operatorforwarder/test'
-deny_warnings = false
+deny = "never"
 
 [profile.data-feeds]
 optimizer_runs = 10_000
@@ -77,13 +77,13 @@ src = 'src/v0.8/data-feeds'
 test = 'src/v0.8/data-feeds/test'
 solc_version = '0.8.26'
 evm_version = 'paris'
-deny_warnings = false
+deny = "never"
 
 [profile.data-feeds-v0_6]
 optimizer_runs = 1_000_000
 src = 'src/v0.6/data-feeds'
 solc_version = '0.6.6'
-deny_warnings = false
+deny = "never"
 
 [profile.shared]
 optimizer_runs = 1_000_000

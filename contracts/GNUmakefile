@@ -43,7 +43,7 @@ mockery: $(mockery) ## Install mockery.
 
 .PHONY: foundry
 foundry: ## Install foundry.
-	foundryup --install v1.7.1
+	foundryup --install v1.11.0
 
 .PHONY: foundry-refresh
 foundry-refresh: foundry

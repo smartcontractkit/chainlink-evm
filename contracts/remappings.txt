@@ -10,6 +10,5 @@ forge-std/=node_modules/forge-std/src/
 
 @arbitrum/=node_modules/@arbitrum/
 hardhat/=node_modules/hardhat/
-@eth-optimism/=node_modules/@eth-optimism/
 @scroll-tech/=node_modules/@scroll-tech/
 @zksync/=node_modules/@zksync/

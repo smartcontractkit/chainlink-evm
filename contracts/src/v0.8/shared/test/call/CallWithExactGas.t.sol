@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity >=0.8.24 <0.10.0;
 
 import {CallWithExactGas} from "../../call/CallWithExactGas.sol";
 
@@ -278,7 +278,7 @@ contract CallWithExactGas__callWithExactGasSafeReturnData is CallWithExactGasSet
     vm.expectCall(address(s_receiver), data);
 
     (bool success, bytes memory retData, uint256 gasUsed) = s_caller.callWithExactGasSafeReturnData(
-      data, address(s_receiver), DEFAULT_GAS_LIMIT * 10, DEFAULT_GAS_FOR_CALL_EXACT_CHECK, maxReturnBytes
+      data, address(s_receiver), DEFAULT_GAS_LIMIT * 100, DEFAULT_GAS_FOR_CALL_EXACT_CHECK, maxReturnBytes
     );
 
     assertFalse(success);

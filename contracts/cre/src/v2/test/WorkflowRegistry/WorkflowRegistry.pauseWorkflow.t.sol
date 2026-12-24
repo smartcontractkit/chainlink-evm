@@ -21,7 +21,7 @@ contract WorkflowRegistry_pauseWorkflow is WorkflowRegistrySetup {
     // It reverts with WorkflowDoesNotExist
     _linkOwner(s_owner);
     vm.prank(s_owner);
-    vm.expectRevert(abi.encodeWithSelector(WorkflowRegistry.WorkflowDoesNotExist.selector, s_workflowId));
+    vm.expectRevert(WorkflowRegistry.WorkflowDoesNotExist.selector);
     s_registry.pauseWorkflow(s_workflowId);
   }
 

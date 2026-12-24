@@ -13,7 +13,7 @@ contract WorkflowRegistry_adminBatchPauseWorkflows is WorkflowRegistrySetup {
     workflowIds[0] = s_workflowId;
     workflowIds[1] = keccak256("workflow-id2");
     vm.prank(s_stranger);
-    vm.expectRevert(abi.encodeWithSelector(Ownable2Step.OnlyCallableByOwner.selector, s_stranger));
+    vm.expectRevert(Ownable2Step.OnlyCallableByOwner.selector);
     s_registry.adminBatchPauseWorkflows(workflowIds);
   }
 

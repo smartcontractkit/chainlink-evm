@@ -29,35 +29,17 @@
     ".solhintignore-test",
     "!cre/**/*"
   ],
-  "pnpm": {
-    "overrides": {
-      "@openzeppelin/contracts-upgradeable": "4.9.6",
-      "@openzeppelin/contracts": "4.9.6",
-      "js-yaml": "^4.2.0",
-      "lodash": "^4.17.23",
-      "ws": "^8.20.1",
-      "fast-uri": "^3.1.2",
-      "brace-expansion": "^5.0.9",
-      "minimatch": ">=3.1.4",
-      "picomatch": "^2.3.2",
-      "yaml": ">=1.10.3",
-      "bn.js": ">=5.2.3",
-      "tmp": "^0.2.6"
-    },
-    "onlyBuiltDependencies": []
-  },
   "devDependencies": {
-    "@changesets/cli": "^2.31.1",
+    "@changesets/cli": "^3.1.0",
     "@changesets/get-github-info": "^1.0.0",
-    "hardhat": "^3.13.0",
+    "hardhat": "^3.24.0",
     "solhint": "^6.2.4",
     "solhint-plugin-chainlink-solidity": "github:smartcontractkit/chainlink-solhint-rules#v1.2.1",
     "tsx": "^4.23.12",
-    "forge-std": "github:foundry-rs/forge-std#v1.16.2"
+    "forge-std": "github:foundry-rs/forge-std#v1.18.0"
   },
   "dependencies": {
     "@arbitrum/nitro-contracts": "3.0.0",
-    "@eth-optimism/contracts": "0.6.0",
     "@openzeppelin/contracts-4.8.3": "npm:@openzeppelin/contracts@4.8.3",
     "@openzeppelin/contracts-4.9.6": "npm:@openzeppelin/contracts@4.9.6",
     "@openzeppelin/contracts-5.0.2": "npm:@openzeppelin/contracts@5.0.2",
@@ -68,8 +50,8 @@
     "@zksync/contracts": "github:matter-labs/era-contracts#446d391d34bdb48255d5f8fef8a8248925fc98b9"
   },
   "engines": {
-    "node": ">=22",
-    "pnpm": ">=10"
+    "node": ">=24",
+    "pnpm": ">=12"
   },
   "type": "module"
 }
