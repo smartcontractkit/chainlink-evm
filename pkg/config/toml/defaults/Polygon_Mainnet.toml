@@ -4,6 +4,7 @@ ChainID = '137'
 FinalityDepth = 500
 # Multiple instances of finality tag being violated in past
 FinalityTagEnabled = false
+FinalizedBlockOffset = 10
 LinkContractAddress = '0xb0897686c545045aFc77CF20eC7A532E3120E0F1'
 LogPollInterval = '1s'
 MinIncomingConfirmations = 5
