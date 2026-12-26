@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"go.opentelemetry.io/otel/attribute"
@@ -43,6 +44,10 @@ var (
 		Name: "tx_manager_tx_oldest_non_terminal_age_seconds",
 		Help: "Age in seconds of the oldest evm.tx not in a terminal state (finalized or fatal_error); 0 if none. Useful for stuck-tx alerts (unlike a simple count, steady load can still show ~0 if txs complete quickly).",
 	}, []string{"chainID"})
+	promRPCNonce = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tx_manager_rpc_nonce",
+		Help: "The mined transaction count reported by the RPC node for a given address at the latest block, i.e. the next nonce to be mined (highest mined nonce + 1).",
+	}, []string{"chainID", "address"})
 )
 
 type evmTxmMetrics struct {
@@ -55,6 +60,7 @@ type evmTxmMetrics struct {
 	numFinalizedTxs               metric.Int64Counter
 	pendingTxQueueUtilization     metric.Float64Gauge
 	oldestNonTerminalTxAgeSeconds metric.Float64Gauge
+	rpcNonce                      metric.Int64Gauge
 }
 
 func NewEVMTxmMetrics(chainID string) (*evmTxmMetrics, error) {
@@ -98,6 +104,11 @@ func NewEVMTxmMetrics(chainID string) (*evmTxmMetrics, error) {
 		return nil, fmt.Errorf("failed to register oldest non-terminal transaction age metric: %w", err)
 	}
 
+	rpcNonce, err := beholder.GetMeter().Int64Gauge("tx_manager_rpc_nonce") //nolint:staticcheck // consistent with the other metrics here; injecting a meter would change the exported constructor
+	if err != nil {
+		return nil, fmt.Errorf("failed to register RPC nonce metric: %w", err)
+	}
+
 	return &evmTxmMetrics{
 		chainID:                       chainID,
 		GenericTXMMetrics:             genericTXMMetrics,
@@ -108,6 +119,7 @@ func NewEVMTxmMetrics(chainID string) (*evmTxmMetrics, error) {
 		numFinalizedTxs:               numFinalizedTxs,
 		pendingTxQueueUtilization:     pendingTxQueueUtilization,
 		oldestNonTerminalTxAgeSeconds: oldestNonTerminalTxAgeSeconds,
+		rpcNonce:                      rpcNonce,
 	}, nil
 }
 
@@ -147,4 +159,9 @@ func (m *evmTxmMetrics) AddNumFinalizedTxs(ctx context.Context, n int64) {
 func (m *evmTxmMetrics) RecordOldestNonTerminalTxAgeSeconds(ctx context.Context, seconds float64) {
 	promOldestNonTerminalTxAgeSeconds.WithLabelValues(m.chainID).Set(seconds)
 	m.oldestNonTerminalTxAgeSeconds.Record(ctx, seconds, metric.WithAttributes(attribute.String("chainID", m.chainID)))
+}
+
+func (m *evmTxmMetrics) RecordRPCNonce(ctx context.Context, address common.Address, nonce int64) {
+	promRPCNonce.WithLabelValues(m.chainID, address.String()).Set(float64(nonce))
+	m.rpcNonce.Record(ctx, nonce, metric.WithAttributes(attribute.String("chainID", m.chainID), attribute.String("address", address.String())))
 }

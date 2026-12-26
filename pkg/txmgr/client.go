@@ -28,10 +28,16 @@ var _ TxmClient = (*evmTxmClient)(nil)
 type evmTxmClient struct {
 	client       client.Client
 	clientErrors config.ClientErrors
+	metrics      *evmTxmMetrics // optional
 }
 
 func NewEvmTxmClient(c client.Client, clientErrors config.ClientErrors) *evmTxmClient {
 	return &evmTxmClient{client: c, clientErrors: clientErrors}
+}
+
+func (c *evmTxmClient) WithMetrics(metrics *evmTxmMetrics) *evmTxmClient {
+	c.metrics = metrics
+	return c
 }
 
 func (c *evmTxmClient) PendingSequenceAt(ctx context.Context, addr common.Address) (types.Nonce, error) {
@@ -120,6 +126,11 @@ func (c *evmTxmClient) SequenceAt(ctx context.Context, addr common.Address, bloc
 	nonce, err := c.client.NonceAt(ctx, addr, blockNum)
 	if nonce > math.MaxInt64 {
 		return 0, fmt.Errorf("overflow for nonce: %d", nonce)
+	}
+	// Only the count at the latest block is reported; one at a historical block would move the gauge backwards.
+	// The Confirmer calls this for every enabled address on each head it processes, which keeps the gauge fresh.
+	if err == nil && blockNum == nil && c.metrics != nil {
+		c.metrics.RecordRPCNonce(ctx, addr, int64(nonce))
 	}
 
 	return types.Nonce(nonce), err
