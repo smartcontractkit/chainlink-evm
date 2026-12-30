@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0 <0.10.0;
 
 /// @notice This library contains various callWithExactGas functions. All of them are
 /// safe from gas bomb attacks.

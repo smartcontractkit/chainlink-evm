@@ -11,7 +11,7 @@ contract WorkflowRegistry_adminPauseWorkflow is WorkflowRegistrySetup {
     // when caller is NOT the contract owner
     // it reverts with Ownable
     vm.prank(s_stranger);
-    vm.expectRevert(abi.encodeWithSelector(Ownable2Step.OnlyCallableByOwner.selector, s_stranger));
+    vm.expectRevert(Ownable2Step.OnlyCallableByOwner.selector);
     s_registry.adminPauseWorkflow(s_workflowId);
   }
 

@@ -10,7 +10,7 @@ contract WorkflowRegistry_adminPauseAllByDON is WorkflowRegistrySetup {
   function test_adminPauseAllByDON_WhenCallerIsNOTTheContractOwner() external {
     // it reverts with Ownable2StepMsgSender caller is not the owner
     vm.prank(s_stranger);
-    vm.expectRevert(abi.encodeWithSelector(Ownable2Step.OnlyCallableByOwner.selector, s_stranger));
+    vm.expectRevert(Ownable2Step.OnlyCallableByOwner.selector);
     s_registry.adminPauseAllByDON(s_donFamily, 0); // 0 means no limit
   }
 

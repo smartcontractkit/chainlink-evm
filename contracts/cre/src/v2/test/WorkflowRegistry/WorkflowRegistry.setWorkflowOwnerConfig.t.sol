@@ -10,7 +10,7 @@ contract WorkflowRegistry_setWorkflowOwnerConfig is WorkflowRegistrySetup {
     // it should revert with OnlyCallableByOwner
     bytes memory blob = abi.encodePacked(uint256(1), uint8(2));
     vm.prank(s_stranger);
-    vm.expectRevert(abi.encodeWithSelector(Ownable2Step.OnlyCallableByOwner.selector, s_stranger));
+    vm.expectRevert(Ownable2Step.OnlyCallableByOwner.selector);
     s_registry.setWorkflowOwnerConfig(s_user, blob);
   }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.4;
+pragma solidity >=0.8.4 <0.10.0;
 
 /// @title INodeInfoProvider
 /// @notice Interface for retrieving node information.

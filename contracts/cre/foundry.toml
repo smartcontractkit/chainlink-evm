@@ -7,7 +7,7 @@ cache_path = 'foundry-cache'
 libs = ['node_modules']
 bytecode_hash = "none"
 ffi = false
-deny_warnings = true
+deny = "warnings"
 
 # default is zero, using a non-zero amount enables us to test e.g. billing based on gas prices.
 gas_price = 1

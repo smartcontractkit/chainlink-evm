@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.19;
+pragma solidity >=0.8.19 <0.10.0;
 
 interface IConfigurator {
   /// @notice This event is emitted whenever a new production configuration is set for a feed. It triggers a new run of

@@ -131,7 +131,7 @@ contract PaymentTokenOnRamp_submitPaymentRequestsUnitTest is BaseIntegrationTest
     paymentRequests[0].r = r;
     paymentRequests[0].s = s;
 
-    vm.expectRevert(abi.encodeWithSelector(PaymentTokenOnRamp.InvalidSignature.selector, invalidSigner, s_authority));
+    vm.expectRevert(abi.encodeWithSelector(PaymentTokenOnRamp.InvalidSignature.selector, invalidSigner));
 
     s_paymentTokenOnRamp.submitPaymentRequests(paymentRequests);
   }

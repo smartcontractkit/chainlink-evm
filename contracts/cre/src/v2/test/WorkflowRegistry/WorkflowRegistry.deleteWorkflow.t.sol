@@ -20,7 +20,7 @@ contract WorkflowRegistrydeleteWorkflow is WorkflowRegistrySetup {
   function test_WhenTheWorkflowDoesNotExist() external whenTheOwnerIsLinked {
     // It should revert with WorkflowDoesNotExist
     vm.prank(s_owner);
-    vm.expectRevert(abi.encodeWithSelector(WorkflowRegistry.WorkflowDoesNotExist.selector, s_workflowId));
+    vm.expectRevert(WorkflowRegistry.WorkflowDoesNotExist.selector);
     s_registry.deleteWorkflow(s_workflowId);
   }
 

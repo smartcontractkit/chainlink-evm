@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.4;
+pragma solidity >=0.8.4 <0.10.0;
 
 import {SortedSetValidationUtil} from "../../../shared/util/SortedSetValidationUtil.sol";
 import {BaseTest} from "../BaseTest.t.sol";

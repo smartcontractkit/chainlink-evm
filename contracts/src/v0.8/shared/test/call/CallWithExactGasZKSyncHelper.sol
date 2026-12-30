@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity >=0.8.19 <0.10.0;
 
 import {CallWithExactGasZKSync} from "../../call/CallWithExactGasZKSync.sol";
 
