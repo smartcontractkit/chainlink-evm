@@ -643,6 +643,30 @@ func buildFeedIDMap(definitions llotypes.ChannelDefinitions) map[common.Hash]uin
 func (c *channelDefinitionCache) mergeDefinitions(source uint32, currentDefinitions llotypes.ChannelDefinitions, newDefinitions llotypes.ChannelDefinitions, feedIDToChannelID map[common.Hash]uint32) {
 	sourceLabel := strconv.FormatUint(uint64(source), 10)
 
+	// Drop previously tombstoned channels that the owner has omitted from newDefinitions.
+	// Only tombstoned channels are allowed to be dropped by the owner to eventually remove them from the OCR state.
+	// Reap before the owner's channels are merged, so the FeedIDs the reaped channels release are
+	// claimed by the owner before the adders that follow.
+	if source == SourceOwner {
+		var reaped float64
+		for channelID, def := range currentDefinitions {
+			if def.Tombstone {
+				if _, exists := newDefinitions[channelID]; !exists {
+					delete(currentDefinitions, channelID)
+					reaped++
+					feedID := extractFeedID(def.Opts)
+					if feedID != (common.Hash{}) {
+						delete(feedIDToChannelID, feedID)
+					}
+				}
+			}
+		}
+		if reaped > 0 {
+			channelDefinitionCacheTombstonesReaped.
+				WithLabelValues(c.donIDLabel, c.addrLabel).Add(reaped)
+		}
+	}
+
 	// Count the number of channels for adder sources in the current definitions
 	var numberOfChannels uint32
 	if source > SourceOwner {
@@ -731,28 +755,6 @@ func (c *channelDefinitionCache) mergeDefinitions(source uint32, currentDefiniti
 				"channelID", channelID, "source", source)
 			c.countMergeReject(sourceLabel, "unknown_source")
 			continue
-		}
-	}
-
-	// Drop previously tombstoned channels that the owner has omitted from newDefinitions
-	// Only tombstoned channels are allowed to be dropped by the owner to eventually remove them from the OCR state.
-	if source == SourceOwner {
-		var reaped float64
-		for channelID, def := range currentDefinitions {
-			if def.Tombstone {
-				if _, exists := newDefinitions[channelID]; !exists {
-					delete(currentDefinitions, channelID)
-					reaped++
-					feedID := extractFeedID(def.Opts)
-					if feedID != (common.Hash{}) {
-						delete(feedIDToChannelID, feedID)
-					}
-				}
-			}
-		}
-		if reaped > 0 {
-			channelDefinitionCacheTombstonesReaped.
-				WithLabelValues(c.donIDLabel, c.addrLabel).Add(reaped)
 		}
 	}
 }
@@ -1263,8 +1265,13 @@ func (c *channelDefinitionCache) Definitions(prev llotypes.ChannelDefinitions) l
 		src = append(src, sourceDefinition)
 	}
 
-	// process definitions deterministically
+	// Process definitions deterministically. The owner merges first, so its channels and tombstones
+	// claim their FeedIDs before any adder's, also when prev is empty, as it is for a new protocol
+	// instance. Adders follow in the order their files were posted.
 	sort.Slice(src, func(i, j int) bool {
+		if iOwner, jOwner := src[i].Trigger.Source == SourceOwner, src[j].Trigger.Source == SourceOwner; iOwner != jOwner {
+			return iOwner
+		}
 		if src[i].Trigger.BlockNum == src[j].Trigger.BlockNum {
 			return src[i].Trigger.LogIndex < src[j].Trigger.LogIndex
 		}
